@@ -1,0 +1,14 @@
+{
+  "buildCommand": "npx expo export -p web",
+  "outputDirectory": "dist",
+  "redirects": [
+    { "source": "/", "destination": "/CardGames", "permanent": false }
+  ],
+  "rewrites": [
+    { "source": "/CardGames/_expo/:path*", "destination": "/_expo/:path*" },
+    { "source": "/CardGames/favicon.ico", "destination": "/favicon.ico" },
+    { "source": "/CardGames/metadata.json", "destination": "/metadata.json" },
+    { "source": "/CardGames", "destination": "/index.html" },
+    { "source": "/CardGames/:path*", "destination": "/index.html" }
+  ]
+}
