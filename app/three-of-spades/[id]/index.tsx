@@ -6,6 +6,7 @@ import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { colors, radius, spacing } from '@/lib/theme';
 import { confirmAction } from '@/lib/confirm';
+import { exportText, formatTOSExport } from '@/lib/export';
 import { useTOSStore } from '@/lib/three-of-spades-store';
 import { getTOSLeaderboard, getDealerIndex, getBidOrder, getPartnersNeeded } from '@/lib/three-of-spades-scoring';
 import { SUIT_LABEL, SUIT_COLOR, SUIT_SYMBOL, cardLabel, TOSGame } from '@/lib/three-of-spades-types';
@@ -46,6 +47,11 @@ export default function TOSSessionScreen() {
     else router.replace('/three-of-spades');
   };
 
+  const handleExport = () => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    exportText('Three of Spades', formatTOSExport(session));
+  };
+
   const isComplete = session.status === 'completed';
   const hasPending = !!session.pendingGame;
   const gamesDone = session.games.length;
@@ -71,11 +77,16 @@ export default function TOSSessionScreen() {
             </Pressable>
           ),
           headerRight: () => (
-            <TouchableOpacity onPress={handleDelete} activeOpacity={0.75}>
-              <View style={styles.deleteBtn}>
-                <Ionicons name="trash-outline" size={18} color="#fff" />
-              </View>
-            </TouchableOpacity>
+            <View style={styles.headerActions}>
+              <TouchableOpacity onPress={handleExport} activeOpacity={0.75}>
+                <Ionicons name="share-outline" size={22} color={colors.textPrimary} />
+              </TouchableOpacity>
+              <TouchableOpacity onPress={handleDelete} activeOpacity={0.75}>
+                <View style={styles.deleteBtn}>
+                  <Ionicons name="trash-outline" size={18} color="#fff" />
+                </View>
+              </TouchableOpacity>
+            </View>
           ),
         }}
       />
@@ -281,6 +292,7 @@ const styles = StyleSheet.create({
   container: { padding: spacing.md, paddingBottom: 40 },
   notFound: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.bg },
   notFoundText: { color: colors.textSecondary },
+  headerActions: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   deleteBtn: {
     backgroundColor: colors.danger,
     width: 34, height: 34, borderRadius: 17,

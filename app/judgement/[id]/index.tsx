@@ -7,6 +7,7 @@ import * as Haptics from 'expo-haptics';
 import { LinearGradient } from 'expo-linear-gradient';
 import { colors, radius, spacing, fonts } from '@/lib/theme';
 import { confirmAction } from '@/lib/confirm';
+import { exportText, formatJudgementExport } from '@/lib/export';
 import { useJudgementStore } from '@/lib/judgement-store';
 import {
   getGameSequence, getTrumpForGame, getDealerIndex, getBidOrder,
@@ -40,6 +41,11 @@ export default function SessionScreen() {
   const handleExit = () => {
     if (router.canGoBack()) router.back();
     else router.replace('/judgement');
+  };
+
+  const handleExport = () => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    exportText('Judgement', formatJudgementExport(session));
   };
 
   const sequence = getGameSequence(session.startFromMax, session.maxCards);
@@ -76,11 +82,16 @@ export default function SessionScreen() {
             </Pressable>
           ),
           headerRight: () => (
-            <Pressable onPress={handleDelete} hitSlop={8}>
-              <View style={styles.deleteBtn}>
-                <Ionicons name="trash-outline" size={18} color="#fff" />
-              </View>
-            </Pressable>
+            <View style={styles.headerActions}>
+              <Pressable onPress={handleExport} hitSlop={8}>
+                <Ionicons name="share-outline" size={22} color={colors.textPrimary} />
+              </Pressable>
+              <Pressable onPress={handleDelete} hitSlop={8}>
+                <View style={styles.deleteBtn}>
+                  <Ionicons name="trash-outline" size={18} color="#fff" />
+                </View>
+              </Pressable>
+            </View>
           ),
         }}
       />
@@ -272,6 +283,7 @@ const styles = StyleSheet.create({
   container: { padding: spacing.md, paddingBottom: 40 },
   notFound: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.bg },
   notFoundText: { fontFamily: fonts.regular, color: colors.textSecondary },
+  headerActions: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   deleteBtn: {
     backgroundColor: colors.danger,
     width: 34, height: 34, borderRadius: 17,

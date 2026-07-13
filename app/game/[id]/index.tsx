@@ -7,6 +7,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { colors, radius, spacing, fonts } from '@/lib/theme';
 import { confirmAction } from '@/lib/confirm';
+import { exportText, formatDeclareExport } from '@/lib/export';
 import { useGameStore } from '@/lib/store';
 import { getLeaderboard } from '@/lib/scoring';
 import { Button } from '@/components/Button';
@@ -49,6 +50,11 @@ export default function GameScreen() {
     else router.replace('/');
   };
 
+  const handleExport = () => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    exportText('Declare', formatDeclareExport(game));
+  };
+
   const rankLabel = (rank: number) => {
     if (rank === 1) return '🥇';
     if (rank === 2) return '🥈';
@@ -67,11 +73,16 @@ export default function GameScreen() {
             </Pressable>
           ),
           headerRight: () => (
-            <Pressable onPress={handleDelete} hitSlop={8}>
-              <View style={styles.deleteBtn}>
-                <Ionicons name="trash-outline" size={18} color="#fff" />
-              </View>
-            </Pressable>
+            <View style={styles.headerActions}>
+              <Pressable onPress={handleExport} hitSlop={8}>
+                <Ionicons name="share-outline" size={22} color={colors.textPrimary} />
+              </Pressable>
+              <Pressable onPress={handleDelete} hitSlop={8}>
+                <View style={styles.deleteBtn}>
+                  <Ionicons name="trash-outline" size={18} color="#fff" />
+                </View>
+              </Pressable>
+            </View>
           ),
         }}
       />
@@ -196,6 +207,7 @@ function RoundSummaryCard({
 }
 
 const styles = StyleSheet.create({
+  headerActions: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   deleteBtn: {
     backgroundColor: colors.danger,
     width: 34,
