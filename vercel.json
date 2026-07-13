@@ -10,6 +10,6 @@
     { "source": "/CardGames/favicon.ico", "destination": "/favicon.ico" },
     { "source": "/CardGames/metadata.json", "destination": "/metadata.json" },
     { "source": "/CardGames", "destination": "/index.html" },
-    { "source": "/CardGames/:path*", "destination": "/index.html" }
+    { "source": "/CardGames/(.*)", "destination": "/index.html" }
   ]
 }
