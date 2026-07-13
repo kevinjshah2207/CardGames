@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, Pressable, Alert } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, Pressable } from 'react-native';
 import { useRouter, useLocalSearchParams, Stack } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { colors, radius, spacing, fonts } from '@/lib/theme';
+import { confirmAction } from '@/lib/confirm';
 import { useGameStore } from '@/lib/store';
 import { getLeaderboard } from '@/lib/scoring';
 import { Button } from '@/components/Button';
@@ -30,31 +31,22 @@ export default function GameScreen() {
   const leaderboard = getLeaderboard(game.players, game.rounds);
 
   const handleEndGame = () => {
-    Alert.alert('End Game', 'Mark this game as completed?', [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'End Game',
-        style: 'destructive',
-        onPress: () => {
-          Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
-          completeGame(game.id);
-        },
-      },
-    ]);
+    confirmAction('End Game', 'Mark this game as completed?', 'End Game', () => {
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+      completeGame(game.id);
+    }, true);
   };
 
   const handleDelete = () => {
-    Alert.alert('Delete Game', 'This cannot be undone.', [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Delete',
-        style: 'destructive',
-        onPress: () => {
-          deleteGame(game.id);
-          router.replace('/');
-        },
-      },
-    ]);
+    confirmAction('Delete Game', 'This cannot be undone.', 'Delete', () => {
+      deleteGame(game.id);
+      router.replace('/');
+    }, true);
+  };
+
+  const handleExit = () => {
+    if (router.canGoBack()) router.back();
+    else router.replace('/');
   };
 
   const rankLabel = (rank: number) => {
@@ -69,6 +61,11 @@ export default function GameScreen() {
       <Stack.Screen
         options={{
           title: game.status === 'completed' ? 'Game Over' : 'Scoreboard',
+          headerLeft: () => (
+            <Pressable onPress={handleExit} hitSlop={8}>
+              <Ionicons name="chevron-back" size={24} color={colors.textPrimary} />
+            </Pressable>
+          ),
           headerRight: () => (
             <Pressable onPress={handleDelete} hitSlop={8}>
               <View style={styles.deleteBtn}>

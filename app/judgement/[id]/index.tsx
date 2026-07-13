@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, Pressable, Alert } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, Pressable } from 'react-native';
 import { useRouter, useLocalSearchParams, Stack } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { LinearGradient } from 'expo-linear-gradient';
 import { colors, radius, spacing, fonts } from '@/lib/theme';
+import { confirmAction } from '@/lib/confirm';
 import { useJudgementStore } from '@/lib/judgement-store';
 import {
   getGameSequence, getTrumpForGame, getDealerIndex, getBidOrder,
@@ -30,17 +31,15 @@ export default function SessionScreen() {
   }
 
   const handleDelete = () => {
-    Alert.alert('Delete Session', 'This cannot be undone.', [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Delete',
-        style: 'destructive',
-        onPress: () => {
-          deleteSession(session.id);
-          router.replace('/judgement');
-        },
-      },
-    ]);
+    confirmAction('Delete Session', 'This cannot be undone.', 'Delete', () => {
+      deleteSession(session.id);
+      router.replace('/judgement');
+    }, true);
+  };
+
+  const handleExit = () => {
+    if (router.canGoBack()) router.back();
+    else router.replace('/judgement');
   };
 
   const sequence = getGameSequence(session.startFromMax, session.maxCards);
@@ -71,6 +70,11 @@ export default function SessionScreen() {
       <Stack.Screen
         options={{
           title: isComplete ? 'Session Over' : 'Scoreboard',
+          headerLeft: () => (
+            <Pressable onPress={handleExit} hitSlop={8}>
+              <Ionicons name="chevron-back" size={24} color={colors.textPrimary} />
+            </Pressable>
+          ),
           headerRight: () => (
             <Pressable onPress={handleDelete} hitSlop={8}>
               <View style={styles.deleteBtn}>

@@ -1,10 +1,11 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Pressable } from 'react-native';
 import { useRouter, useLocalSearchParams, Stack } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { colors, radius, spacing } from '@/lib/theme';
+import { confirmAction } from '@/lib/confirm';
 import { useTOSStore } from '@/lib/three-of-spades-store';
 import { getTOSLeaderboard, getDealerIndex, getBidOrder, getPartnersNeeded } from '@/lib/three-of-spades-scoring';
 import { SUIT_LABEL, SUIT_COLOR, SUIT_SYMBOL, cardLabel, TOSGame } from '@/lib/three-of-spades-types';
@@ -27,26 +28,22 @@ export default function TOSSessionScreen() {
   }
 
   const handleDelete = () => {
-    Alert.alert('Delete Session', 'This cannot be undone.', [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Delete', style: 'destructive',
-        onPress: () => { deleteSession(session.id); router.replace('/three-of-spades'); },
-      },
-    ]);
+    confirmAction('Delete Session', 'This cannot be undone.', 'Delete', () => {
+      deleteSession(session.id);
+      router.replace('/three-of-spades');
+    }, true);
   };
 
   const handleComplete = () => {
-    Alert.alert('Complete Session', 'Mark this session as finished?', [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Complete',
-        onPress: () => {
-          Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-          completeSession(session.id);
-        },
-      },
-    ]);
+    confirmAction('Complete Session', 'Mark this session as finished?', 'Complete', () => {
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      completeSession(session.id);
+    });
+  };
+
+  const handleExit = () => {
+    if (router.canGoBack()) router.back();
+    else router.replace('/three-of-spades');
   };
 
   const isComplete = session.status === 'completed';
@@ -68,6 +65,11 @@ export default function TOSSessionScreen() {
       <Stack.Screen
         options={{
           title: isComplete ? 'Session Over' : 'Scoreboard',
+          headerLeft: () => (
+            <Pressable onPress={handleExit} hitSlop={8}>
+              <Ionicons name="chevron-back" size={24} color={colors.textPrimary} />
+            </Pressable>
+          ),
           headerRight: () => (
             <TouchableOpacity onPress={handleDelete} activeOpacity={0.75}>
               <View style={styles.deleteBtn}>
