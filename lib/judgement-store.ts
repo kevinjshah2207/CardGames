@@ -9,10 +9,13 @@ import {
 
 interface JudgementStore {
   sessions: JudgementSession[];
-  createSession: (playerNames: string[], firstDealerIndex: number, startFromMax: boolean) => string;
+  createSession: (playerNames: string[], firstDealerIndex: number, startFromMax: boolean, exactBidBonus?: number) => string;
   addGame: (sessionId: string, bids: JudgementBid[], handsWon: JudgementHands[]) => void;
   deleteSession: (sessionId: string) => void;
   getSession: (sessionId: string) => JudgementSession | undefined;
+  renamePlayer: (sessionId: string, playerId: string, name: string) => void;
+  addPlayer: (sessionId: string, name: string, startingScore?: number) => void;
+  removePlayer: (sessionId: string, playerId: string) => void;
 }
 
 function uuid(): string {
@@ -24,7 +27,7 @@ export const useJudgementStore = create<JudgementStore>()(
     (set, get) => ({
       sessions: [],
 
-      createSession: (playerNames, firstDealerIndex, startFromMax) => {
+      createSession: (playerNames, firstDealerIndex, startFromMax, exactBidBonus) => {
         const id = uuid();
         const players: JudgementPlayer[] = playerNames.map(name => ({
           id: uuid(),
@@ -40,6 +43,7 @@ export const useJudgementStore = create<JudgementStore>()(
           games: [],
           status: 'active',
           createdAt: Date.now(),
+          exactBidBonus,
         };
         set(s => ({ sessions: [session, ...s.sessions] }));
         return id;
@@ -54,8 +58,8 @@ export const useJudgementStore = create<JudgementStore>()(
             const cardCount = sequence[gameIndex];
             const trumpSuit = getTrumpForGame(gameIndex);
             const dealerIndex = getDealerIndex(session.firstDealerIndex, gameIndex, session.players.length);
-            const prevCumulatives = getJudgementCumulatives(session.games);
-            const scores = computeJudgementScores(bids, handsWon, prevCumulatives);
+            const prevCumulatives = getJudgementCumulatives(session.games, session.players);
+            const scores = computeJudgementScores(bids, handsWon, prevCumulatives, session.exactBidBonus);
             const game: JudgementGame = { gameIndex, cardCount, trumpSuit, dealerIndex, bids, handsWon, scores };
             const newGames = [...session.games, game];
             const done = newGames.length >= sequence.length;
@@ -74,6 +78,40 @@ export const useJudgementStore = create<JudgementStore>()(
       },
 
       getSession: (sessionId) => get().sessions.find(s => s.id === sessionId),
+
+      renamePlayer: (sessionId, playerId, name) => {
+        const trimmed = name.trim();
+        if (!trimmed) return;
+        set(s => ({
+          sessions: s.sessions.map(session =>
+            session.id !== sessionId
+              ? session
+              : { ...session, players: session.players.map(p => (p.id === playerId ? { ...p, name: trimmed } : p)) }
+          ),
+        }));
+      },
+
+      addPlayer: (sessionId, name, startingScore) => {
+        const trimmed = name.trim();
+        if (!trimmed) return;
+        set(s => ({
+          sessions: s.sessions.map(session =>
+            session.id !== sessionId
+              ? session
+              : { ...session, players: [...session.players, { id: uuid(), name: trimmed, startingScore }] }
+          ),
+        }));
+      },
+
+      removePlayer: (sessionId, playerId) => {
+        set(s => ({
+          sessions: s.sessions.map(session =>
+            session.id !== sessionId
+              ? session
+              : { ...session, players: session.players.map(p => (p.id === playerId ? { ...p, active: false } : p)) }
+          ),
+        }));
+      },
     }),
     {
       name: 'judgement-sessions',

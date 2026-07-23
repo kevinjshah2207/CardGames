@@ -53,13 +53,14 @@ export default function SessionScreen() {
   const totalGames = sequence.length;
   const isComplete = session.status === 'completed';
 
+  const activePlayers = session.players.filter(p => p.active !== false);
   const nextGameIndex = gamesDone;
   const nextCardCount = !isComplete ? sequence[nextGameIndex] : null;
   const nextTrump = !isComplete ? getTrumpForGame(nextGameIndex) : null;
-  const nextDealerIndex = !isComplete ? getDealerIndex(session.firstDealerIndex, nextGameIndex, session.players.length) : null;
-  const nextDealer = nextDealerIndex !== null ? session.players[nextDealerIndex] : null;
+  const nextDealerIndex = !isComplete ? getDealerIndex(session.firstDealerIndex, nextGameIndex, activePlayers.length) : null;
+  const nextDealer = nextDealerIndex !== null ? activePlayers[nextDealerIndex] : null;
   const nextBidOrder = nextDealerIndex !== null
-    ? getBidOrder(nextDealerIndex, session.players.length).map(i => session.players[i])
+    ? getBidOrder(nextDealerIndex, activePlayers.length).map(i => activePlayers[i])
     : [];
 
   const leaderboard = getJudgementLeaderboard(session.players, session.games);
@@ -83,6 +84,9 @@ export default function SessionScreen() {
           ),
           headerRight: () => (
             <View style={styles.headerActions}>
+              <Pressable onPress={() => router.push(`/judgement/${id}/players`)} hitSlop={8}>
+                <Ionicons name="people-outline" size={22} color={colors.textPrimary} />
+              </Pressable>
               <Pressable onPress={handleExport} hitSlop={8}>
                 <Ionicons name="share-outline" size={22} color={colors.textPrimary} />
               </Pressable>

@@ -21,6 +21,8 @@ export const TRUMP_COLOR: Record<TrumpSuit, string> = {
 export interface JudgementPlayer {
   id: string;
   name: string;
+  active?: boolean;
+  startingScore?: number;
 }
 
 export interface JudgementBid {
@@ -61,4 +63,5 @@ export interface JudgementSession {
   status: 'active' | 'completed';
   createdAt: number;
   completedAt?: number;
+  exactBidBonus?: number;
 }

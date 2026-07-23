@@ -4,6 +4,7 @@ export interface ScoringInput {
   entries: RoundEntry[];
   declarerId: string;
   previousCumulatives: Record<string, number>;
+  lossMultiplier?: number;
 }
 
 export interface ScoringResult {
@@ -12,7 +13,7 @@ export interface ScoringResult {
 }
 
 export function computeRoundScores(input: ScoringInput): RoundScore[] {
-  const { entries, declarerId, previousCumulatives } = input;
+  const { entries, declarerId, previousCumulatives, lossMultiplier = 2 } = input;
 
   const declarerEntry = entries.find((e) => e.playerId === declarerId);
   if (!declarerEntry) throw new Error('Declarer not found in entries');
@@ -34,7 +35,7 @@ export function computeRoundScores(input: ScoringInput): RoundScore[] {
     let roundScore: number;
 
     if (entry.playerId === declarerId) {
-      roundScore = declarerWon ? 0 : 2 * maxTotal;
+      roundScore = declarerWon ? 0 : lossMultiplier * maxTotal;
     } else if (declarerWon) {
       // When declarer wins, everyone else just pays their hand total
       roundScore = entry.handTotal;
@@ -54,11 +55,11 @@ export function computeRoundScores(input: ScoringInput): RoundScore[] {
 }
 
 export function getLeaderboard(
-  players: { id: string; name: string }[],
+  players: { id: string; name: string; startingScore?: number }[],
   rounds: Round[]
 ): { playerId: string; name: string; total: number; rank: number }[] {
   const totals: Record<string, number> = {};
-  players.forEach((p) => (totals[p.id] = 0));
+  players.forEach((p) => (totals[p.id] = p.startingScore ?? 0));
 
   for (const round of rounds) {
     for (const score of round.scores) {
@@ -73,8 +74,15 @@ export function getLeaderboard(
   return sorted.map((p, i) => ({ ...p, rank: i + 1 }));
 }
 
-export function getCumulatives(rounds: Round[], playerIds: string[]): Record<string, number> {
-  if (rounds.length === 0) return Object.fromEntries(playerIds.map((id) => [id, 0]));
+export function getCumulatives(
+  rounds: Round[],
+  players: { id: string; startingScore?: number }[]
+): Record<string, number> {
   const last = rounds[rounds.length - 1];
-  return Object.fromEntries(last.scores.map((s) => [s.playerId, s.cumulativeScore]));
+  return Object.fromEntries(
+    players.map((p) => {
+      const lastScore = last?.scores.find((s) => s.playerId === p.id);
+      return [p.id, lastScore ? lastScore.cumulativeScore : p.startingScore ?? 0];
+    })
+  );
 }

@@ -38,6 +38,8 @@ export function cardLabel(card: PartnerCard): string {
 export interface TOSPlayer {
   id: string;
   name: string;
+  active?: boolean;
+  startingScore?: number;
 }
 
 export interface TOSScore {
@@ -71,4 +73,7 @@ export interface TOSSession {
   status: 'active' | 'completed';
   createdAt: number;
   completedAt?: number;
+  totalPoints?: number;
+  minBid?: number;
+  partnersNeeded?: number;
 }

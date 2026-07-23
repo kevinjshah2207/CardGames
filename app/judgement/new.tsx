@@ -17,6 +17,7 @@ export default function NewJudgementSession() {
   const [players, setPlayers] = useState<string[]>(['', '']);
   const [firstDealerIndex, setFirstDealerIndex] = useState(0);
   const [startFromMax, setStartFromMax] = useState(false);
+  const [bonusRaw, setBonusRaw] = useState('10');
   const inputRefs = useRef<(TextInput | null)[]>([]);
 
   const filledPlayers = players.filter((n) => n.trim().length > 0);
@@ -40,9 +41,11 @@ export default function NewJudgementSession() {
     setPlayers((p) => p.map((n, i) => (i === index ? name : n)));
   };
 
+  const exactBidBonus = parseInt(bonusRaw, 10) || 10;
+
   const startSession = () => {
     if (filledPlayers.length < 2) return;
-    const id = createSession(filledPlayers, firstDealerIndex, startFromMax);
+    const id = createSession(filledPlayers, firstDealerIndex, startFromMax, exactBidBonus);
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     router.replace(`/judgement/${id}`);
   };
@@ -156,6 +159,21 @@ export default function NewJudgementSession() {
                     </Text>
                   </TouchableOpacity>
                 </View>
+
+                <Text style={styles.settingsLabel}>Exact-bid bonus</Text>
+                <Text style={styles.maxCardsHint}>Bidding your exact hand count scores bid + this bonus. Default 10.</Text>
+                <View style={styles.bonusRow}>
+                  <TextInput
+                    style={styles.bonusInput}
+                    value={bonusRaw}
+                    onChangeText={(v) => setBonusRaw(v.replace(/[^0-9]/g, ''))}
+                    keyboardType="number-pad"
+                    placeholder="10"
+                    placeholderTextColor={colors.textMuted}
+                    maxLength={3}
+                  />
+                  <Text style={styles.bonusSuffix}>bonus points</Text>
+                </View>
               </View>
             )}
           </ScrollView>
@@ -251,6 +269,21 @@ const styles = StyleSheet.create({
   chipText: { fontSize: 14, fontWeight: '600', color: colors.textSecondary },
   chipSubText: { fontSize: 11, color: colors.textMuted, marginTop: 2 },
   chipTextActive: { color: '#fff' },
+  bonusRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  bonusInput: {
+    width: 72,
+    backgroundColor: colors.surfaceAlt,
+    borderRadius: radius.md,
+    paddingHorizontal: spacing.md,
+    paddingVertical: 12,
+    fontSize: 18,
+    fontWeight: '700',
+    color: colors.textPrimary,
+    textAlign: 'center',
+    borderWidth: 1.5,
+    borderColor: colors.border,
+  },
+  bonusSuffix: { fontSize: 14, color: colors.textSecondary, fontWeight: '600' },
   footer: { padding: spacing.md, paddingBottom: spacing.lg },
   startBtn: { width: '100%' },
 });

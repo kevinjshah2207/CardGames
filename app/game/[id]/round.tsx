@@ -28,24 +28,28 @@ export default function RoundScreen() {
     );
   }
 
+  const activePlayers = game.players.filter((p) => p.active !== false);
+
   const setTotal = (playerId: string, val: string) => {
     setTotals((t) => ({ ...t, [playerId]: val.replace(/[^0-9]/g, '') }));
   };
 
   // Live preview — only compute when all entries are filled and declarer is set
-  const allFilled = game.players.every(
+  const allFilled = activePlayers.every(
     (p) => totals[p.id] !== undefined && totals[p.id] !== ''
   );
 
   const preview = useMemo(() => {
     if (!declarerId || !allFilled) return null;
     try {
-      const entries = game.players.map((p) => ({
+      const entries = activePlayers.map((p) => ({
         playerId: p.id,
         handTotal: parseInt(totals[p.id], 10),
       }));
-      const prevCumulatives = getCumulatives(game.rounds, game.players.map((p) => p.id));
-      const scores = computeRoundScores({ entries, declarerId, previousCumulatives: prevCumulatives });
+      const prevCumulatives = getCumulatives(game.rounds, activePlayers);
+      const scores = computeRoundScores({
+        entries, declarerId, previousCumulatives: prevCumulatives, lossMultiplier: game.lossMultiplier,
+      });
       return scores;
     } catch {
       return null;
@@ -66,7 +70,7 @@ export default function RoundScreen() {
 
   const handleConfirm = () => {
     if (!declarerId || !allFilled) return;
-    const entries = game.players.map((p) => ({
+    const entries = activePlayers.map((p) => ({
       playerId: p.id,
       handTotal: parseInt(totals[p.id], 10),
     }));
@@ -92,7 +96,7 @@ export default function RoundScreen() {
             {/* Declarer selection */}
             <Text style={styles.sectionLabel}>Who declared?</Text>
             <View style={styles.declarerRow}>
-              {game.players.map((p) => (
+              {activePlayers.map((p) => (
                 <TouchableOpacity
                   key={p.id}
                   style={[
@@ -121,7 +125,7 @@ export default function RoundScreen() {
             <Text style={[styles.sectionLabel, { marginTop: spacing.lg }]}>Hand totals</Text>
             <Text style={styles.hint}>J=0  ·  A=1  ·  2–10=face  ·  Q/K=10</Text>
 
-            {game.players.map((p) => {
+            {activePlayers.map((p) => {
               const ps = previewMap[p.id];
               const isDeclarer = p.id === declarerId;
               return (

@@ -47,11 +47,14 @@ export default function TOSGameScreen() {
     );
   }
 
-  const partnersNeeded = getPartnersNeeded(session.players.length);
+  const activePlayers = session.players.filter(p => p.active !== false);
+  const partnersNeeded = session.partnersNeeded ?? getPartnersNeeded(activePlayers.length);
+  const totalPoints = session.totalPoints ?? TOTAL_POINTS;
+  const minBid = session.minBid ?? MIN_BID;
 
   // ── Auction phase ─────────────────────────────────────────────────────
   const bidVal = parseInt(bidRaw, 10);
-  const bidValid = bidderId !== '' && !isNaN(bidVal) && bidVal >= MIN_BID;
+  const bidValid = bidderId !== '' && !isNaN(bidVal) && bidVal >= minBid;
 
   const handleLockAuction = () => {
     if (!bidValid) return;
@@ -92,7 +95,7 @@ export default function TOSGameScreen() {
   };
 
   const pointsVal = parseInt(pointsRaw, 10);
-  const pointsValid = !isNaN(pointsVal) && pointsVal >= 0 && pointsVal <= TOTAL_POINTS;
+  const pointsValid = !isNaN(pointsVal) && pointsVal >= 0 && pointsVal <= totalPoints;
   const resultsValid = (partnersNeeded === 0 || partnerPlayerIds.length === partnersNeeded) && pointsValid;
 
   const handleConfirmResults = () => {
@@ -113,7 +116,7 @@ export default function TOSGameScreen() {
             <ScrollView style={styles.scroll} contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
               <Text style={styles.sectionLabel}>Who won the auction?</Text>
               <View style={styles.chipGrid}>
-                {session.players.map((p) => (
+                {activePlayers.map((p) => (
                   <TouchableOpacity
                     key={p.id}
                     style={[styles.playerChip, bidderId === p.id && styles.playerChipActive]}
@@ -155,7 +158,7 @@ export default function TOSGameScreen() {
 
   // ── Setup phase render ────────────────────────────────────────────────
   if (phase === 'setup') {
-    const bidder = session.players.find(p => p.id === bidderId);
+    const bidder = activePlayers.find(p => p.id === bidderId);
     const gameIndex = session.games.length;
     return (
       <>
@@ -272,7 +275,7 @@ export default function TOSGameScreen() {
     return null;
   }
 
-  const nonBidderPlayers = session.players.filter(p => p.id !== pending.bidderId);
+  const nonBidderPlayers = activePlayers.filter(p => p.id !== pending.bidderId);
 
   return (
     <>
@@ -352,7 +355,7 @@ export default function TOSGameScreen() {
 
             {pointsValid && (
               <View style={styles.scorePreviewCard}>
-                {session.players.map(p => {
+                {activePlayers.map(p => {
                   const isBidder = p.id === pending.bidderId;
                   const isPartner = partnerPlayerIds.includes(p.id);
                   const isDefense = !isBidder && !isPartner;

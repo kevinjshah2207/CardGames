@@ -6,12 +6,15 @@ import { computeTOSScores, getTOSCumulatives, getDealerIndex } from './three-of-
 
 interface TOSStore {
   sessions: TOSSession[];
-  createSession: (playerNames: string[], firstDealerIndex: number) => string;
+  createSession: (playerNames: string[], firstDealerIndex: number, totalPoints?: number, minBid?: number, partnersNeeded?: number) => string;
   startGame: (sessionId: string, bidderId: string, finalBid: number, trumpSuit: Suit, partnerCards: PartnerCard[]) => void;
   finalizeGame: (sessionId: string, partnerPlayerIds: string[], biddingTeamPoints: number) => void;
   completeSession: (sessionId: string) => void;
   deleteSession: (sessionId: string) => void;
   getSession: (sessionId: string) => TOSSession | undefined;
+  renamePlayer: (sessionId: string, playerId: string, name: string) => void;
+  addPlayer: (sessionId: string, name: string, startingScore?: number) => void;
+  removePlayer: (sessionId: string, playerId: string) => void;
 }
 
 function uuid(): string {
@@ -23,7 +26,7 @@ export const useTOSStore = create<TOSStore>()(
     (set, get) => ({
       sessions: [],
 
-      createSession: (playerNames, firstDealerIndex) => {
+      createSession: (playerNames, firstDealerIndex, totalPoints, minBid, partnersNeeded) => {
         const id = uuid();
         const players: TOSPlayer[] = playerNames.map(name => ({ id: uuid(), name: name.trim() }));
         const session: TOSSession = {
@@ -34,6 +37,9 @@ export const useTOSStore = create<TOSStore>()(
           games: [],
           status: 'active',
           createdAt: Date.now(),
+          totalPoints,
+          minBid,
+          partnersNeeded,
         };
         set(s => ({ sessions: [session, ...s.sessions] }));
         return id;
@@ -56,7 +62,7 @@ export const useTOSStore = create<TOSStore>()(
           sessions: s.sessions.map(session => {
             if (session.id !== sessionId || !session.pendingGame) return session;
             const pending = session.pendingGame;
-            const prevCumulatives = getTOSCumulatives(session.games);
+            const prevCumulatives = getTOSCumulatives(session.games, session.players);
             const scores = computeTOSScores(
               session.players,
               pending.bidderId,
@@ -86,6 +92,40 @@ export const useTOSStore = create<TOSStore>()(
       },
 
       getSession: (sessionId) => get().sessions.find(s => s.id === sessionId),
+
+      renamePlayer: (sessionId, playerId, name) => {
+        const trimmed = name.trim();
+        if (!trimmed) return;
+        set(s => ({
+          sessions: s.sessions.map(session =>
+            session.id !== sessionId
+              ? session
+              : { ...session, players: session.players.map(p => (p.id === playerId ? { ...p, name: trimmed } : p)) }
+          ),
+        }));
+      },
+
+      addPlayer: (sessionId, name, startingScore) => {
+        const trimmed = name.trim();
+        if (!trimmed) return;
+        set(s => ({
+          sessions: s.sessions.map(session =>
+            session.id !== sessionId
+              ? session
+              : { ...session, players: [...session.players, { id: uuid(), name: trimmed, startingScore }] }
+          ),
+        }));
+      },
+
+      removePlayer: (sessionId, playerId) => {
+        set(s => ({
+          sessions: s.sessions.map(session =>
+            session.id !== sessionId
+              ? session
+              : { ...session, players: session.players.map(p => (p.id === playerId ? { ...p, active: false } : p)) }
+          ),
+        }));
+      },
     }),
     {
       name: 'three-of-spades-sessions',

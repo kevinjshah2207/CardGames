@@ -9,7 +9,7 @@ export function getBiddingTeamSize(numPlayers: number): number {
 }
 
 export function getPartnersNeeded(numPlayers: number): number {
-  return getBiddingTeamSize(numPlayers) - 1;
+  return Math.max(0, getBiddingTeamSize(numPlayers) - 1);
 }
 
 export function getDealerIndex(
@@ -24,8 +24,12 @@ export function getBidOrder(dealerIndex: number, numPlayers: number): number[] {
   return Array.from({ length: numPlayers }, (_, i) => (dealerIndex + 1 + i) % numPlayers);
 }
 
-export function getTOSCumulatives(games: TOSGame[]): Record<string, number> {
+export function getTOSCumulatives(
+  games: TOSGame[],
+  players: TOSPlayer[] = [],
+): Record<string, number> {
   const result: Record<string, number> = {};
+  for (const p of players) result[p.id] = p.startingScore ?? 0;
   for (const g of games) {
     for (const s of g.scores) {
       result[s.playerId] = s.cumulativeScore;
@@ -62,7 +66,7 @@ export function getTOSLeaderboard(
   players: TOSPlayer[],
   games: TOSGame[],
 ): Array<{ playerId: string; name: string; total: number; rank: number }> {
-  const cumulatives = getTOSCumulatives(games);
+  const cumulatives = getTOSCumulatives(games, players);
   const sorted = [...players]
     .map(p => ({ playerId: p.id, name: p.name, total: cumulatives[p.id] ?? 0 }))
     .sort((a, b) => b.total - a.total);

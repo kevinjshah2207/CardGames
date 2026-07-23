@@ -8,7 +8,9 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 import { colors, radius, spacing } from '@/lib/theme';
 import { useTOSStore } from '@/lib/three-of-spades-store';
+import { TOTAL_POINTS, MIN_BID, getPartnersNeeded } from '@/lib/three-of-spades-scoring';
 import { Button } from '@/components/Button';
+import { Stepper } from '@/components/Stepper';
 
 export default function NewTOSSession() {
   const router = useRouter();
@@ -16,6 +18,9 @@ export default function NewTOSSession() {
 
   const [players, setPlayers] = useState<string[]>(['', '']);
   const [firstDealerIndex, setFirstDealerIndex] = useState(0);
+  const [totalPointsRaw, setTotalPointsRaw] = useState(String(TOTAL_POINTS));
+  const [minBidRaw, setMinBidRaw] = useState(String(MIN_BID));
+  const [partnersNeeded, setPartnersNeeded] = useState<number | null>(null);
   const inputRefs = useRef<(TextInput | null)[]>([]);
 
   const filledPlayers = players.filter((n) => n.trim().length > 0);
@@ -39,9 +44,15 @@ export default function NewTOSSession() {
     setPlayers((p) => p.map((n, i) => (i === index ? name : n)));
   };
 
+  const totalPoints = parseInt(totalPointsRaw, 10) || TOTAL_POINTS;
+  const minBid = parseInt(minBidRaw, 10) || MIN_BID;
+  const suggestedPartners = filledPlayers.length >= 2 ? getPartnersNeeded(filledPlayers.length) : 0;
+  const effectivePartners = partnersNeeded ?? suggestedPartners;
+  const maxPartners = Math.max(0, filledPlayers.length - 1);
+
   const startSession = () => {
     if (filledPlayers.length < 2) return;
-    const id = createSession(filledPlayers, firstDealerIndex);
+    const id = createSession(filledPlayers, firstDealerIndex, totalPoints, minBid, partnersNeeded ?? undefined);
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     router.replace(`/three-of-spades/${id}`);
   };
@@ -118,6 +129,45 @@ export default function NewTOSSession() {
                     </TouchableOpacity>
                   ))}
                 </View>
+
+                <Text style={styles.settingsLabel}>Points</Text>
+                <View style={styles.pointsRow}>
+                  <View style={styles.pointsField}>
+                    <Text style={styles.pointsFieldLabel}>Total points</Text>
+                    <TextInput
+                      style={styles.pointsInput}
+                      value={totalPointsRaw}
+                      onChangeText={(v) => setTotalPointsRaw(v.replace(/[^0-9]/g, ''))}
+                      keyboardType="number-pad"
+                      placeholder={String(TOTAL_POINTS)}
+                      placeholderTextColor={colors.textMuted}
+                      maxLength={3}
+                    />
+                  </View>
+                  <View style={styles.pointsField}>
+                    <Text style={styles.pointsFieldLabel}>Min bid</Text>
+                    <TextInput
+                      style={styles.pointsInput}
+                      value={minBidRaw}
+                      onChangeText={(v) => setMinBidRaw(v.replace(/[^0-9]/g, ''))}
+                      keyboardType="number-pad"
+                      placeholder={String(MIN_BID)}
+                      placeholderTextColor={colors.textMuted}
+                      maxLength={3}
+                    />
+                  </View>
+                </View>
+
+                <Text style={styles.settingsLabel}>Partners</Text>
+                <Text style={styles.pointsFieldLabel}>
+                  Suggested for {filledPlayers.length} players: {suggestedPartners}
+                </Text>
+                <Stepper
+                  value={Math.max(0, Math.min(effectivePartners, maxPartners))}
+                  min={0}
+                  max={maxPartners}
+                  onChange={setPartnersNeeded}
+                />
               </View>
             )}
           </ScrollView>
@@ -206,6 +256,21 @@ const styles = StyleSheet.create({
   chipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
   chipText: { fontSize: 14, fontWeight: '600', color: colors.textSecondary },
   chipTextActive: { color: '#fff' },
+  pointsRow: { flexDirection: 'row', gap: spacing.md },
+  pointsField: { flex: 1 },
+  pointsFieldLabel: { fontSize: 12, color: colors.textMuted, marginBottom: 6 },
+  pointsInput: {
+    backgroundColor: colors.surfaceAlt,
+    borderRadius: radius.md,
+    paddingHorizontal: spacing.md,
+    paddingVertical: 12,
+    fontSize: 18,
+    fontWeight: '700',
+    color: colors.textPrimary,
+    textAlign: 'center',
+    borderWidth: 1.5,
+    borderColor: colors.border,
+  },
   footer: { padding: spacing.md, paddingBottom: spacing.lg },
   startBtn: { width: '100%' },
 });

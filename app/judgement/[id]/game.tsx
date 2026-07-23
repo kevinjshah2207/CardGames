@@ -39,12 +39,13 @@ export default function GameEntryScreen() {
     return null;
   }
 
+  const activePlayers = session.players.filter(p => p.active !== false);
   const cardCount = sequence[gameIndex];
   const trumpSuit = getTrumpForGame(gameIndex);
-  const dealerIndex = getDealerIndex(session.firstDealerIndex, gameIndex, session.players.length);
-  const dealer = session.players[dealerIndex];
-  const bidOrderIndices = getBidOrder(dealerIndex, session.players.length);
-  const bidOrderPlayers = bidOrderIndices.map(i => session.players[i]);
+  const dealerIndex = getDealerIndex(session.firstDealerIndex, gameIndex, activePlayers.length);
+  const dealer = activePlayers[dealerIndex];
+  const bidOrderIndices = getBidOrder(dealerIndex, activePlayers.length);
+  const bidOrderPlayers = bidOrderIndices.map(i => activePlayers[i]);
 
   // ── Bid phase helpers ──────────────────────────────────────────────────
   const nonDealerBids = bidOrderPlayers
@@ -61,8 +62,8 @@ export default function GameEntryScreen() {
   const bidsValid = allBidsSet && !dealerBidForbidden;
 
   // ── Hands phase helpers ────────────────────────────────────────────────
-  const allHandsSet = session.players.every(p => hands[p.id] !== undefined);
-  const handTotal = session.players.reduce((s, p) => s + (hands[p.id] ?? 0), 0);
+  const allHandsSet = activePlayers.every(p => hands[p.id] !== undefined);
+  const handTotal = activePlayers.reduce((s, p) => s + (hands[p.id] ?? 0), 0);
   const handTotalValid = allHandsSet && handTotal === cardCount;
 
   const setBid = (playerId: string, val: number) =>
@@ -80,7 +81,7 @@ export default function GameEntryScreen() {
   const handleConfirm = () => {
     if (!handTotalValid) return;
     const gameBids: JudgementBid[] = bidOrderPlayers.map(p => ({ playerId: p.id, bid: bids[p.id] ?? 0 }));
-    const gameHands: JudgementHands[] = session.players.map(p => ({ playerId: p.id, hands: hands[p.id] ?? 0 }));
+    const gameHands: JudgementHands[] = activePlayers.map(p => ({ playerId: p.id, hands: hands[p.id] ?? 0 }));
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     addGame(id, gameBids, gameHands);
     router.back();
@@ -184,14 +185,14 @@ export default function GameEntryScreen() {
 
           <Text style={styles.sectionLabel}>Hands Won</Text>
 
-          {session.players.map((player) => {
+          {activePlayers.map((player) => {
             const bidVal = bids[player.id] ?? 0;
             const handsVal = hands[player.id] ?? 0;
             const hasEntry = hands[player.id] !== undefined;
             const correct = hasEntry && handsVal === bidVal;
             const wrong = hasEntry && handsVal !== bidVal;
             let gameScore: number | null = null;
-            if (hasEntry) gameScore = correct ? bidVal + 10 : 0;
+            if (hasEntry) gameScore = correct ? bidVal + (session.exactBidBonus ?? 10) : 0;
 
             const scoreStyle = correct ? styles.scoreGreen : styles.scoreRed;
 

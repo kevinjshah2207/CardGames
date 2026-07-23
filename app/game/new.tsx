@@ -14,6 +14,7 @@ export default function NewGameScreen() {
   const router = useRouter();
   const createGame = useGameStore((s) => s.createGame);
   const [players, setPlayers] = useState<string[]>(['', '']);
+  const [multiplierRaw, setMultiplierRaw] = useState('2');
   const inputRefs = useRef<(TextInput | null)[]>([]);
 
   const addPlayer = () => {
@@ -33,13 +34,15 @@ export default function NewGameScreen() {
   };
 
   const filledPlayers = players.filter((n) => n.trim().length > 0);
+  const showSettings = filledPlayers.length >= 2;
+  const multiplier = parseInt(multiplierRaw, 10) || 2;
 
   const startGame = () => {
     if (filledPlayers.length < 2) {
       Alert.alert('Need players', 'Add at least 2 player names to start.');
       return;
     }
-    const id = createGame(filledPlayers);
+    const id = createGame(filledPlayers, multiplier);
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     router.replace(`/game/${id}`);
   };
@@ -96,6 +99,28 @@ export default function NewGameScreen() {
             <TouchableOpacity style={styles.addBtn} onPress={addPlayer} activeOpacity={0.7}>
               <Text style={styles.addBtnText}>＋  Add Player</Text>
             </TouchableOpacity>
+
+            {showSettings && (
+              <View style={styles.settings}>
+                <Text style={styles.settingsHeading}>Settings</Text>
+                <Text style={styles.settingsLabel}>Declare-loss penalty</Text>
+                <Text style={styles.settingsHint}>
+                  When the declarer loses, they pay this × the highest hand total. Default 2×.
+                </Text>
+                <View style={styles.multiplierRow}>
+                  <TextInput
+                    style={styles.multiplierInput}
+                    value={multiplierRaw}
+                    onChangeText={(v) => setMultiplierRaw(v.replace(/[^0-9]/g, ''))}
+                    keyboardType="number-pad"
+                    placeholder="2"
+                    placeholderTextColor={colors.textMuted}
+                    maxLength={2}
+                  />
+                  <Text style={styles.multiplierSuffix}>× highest hand</Text>
+                </View>
+              </View>
+            )}
           </ScrollView>
 
           <View style={styles.footer}>
@@ -170,6 +195,33 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   addBtnText: { fontSize: 15, fontWeight: '600', color: colors.textSecondary },
+  settings: {
+    marginTop: spacing.xl,
+    backgroundColor: colors.surface,
+    borderRadius: radius.lg,
+    padding: spacing.md,
+  },
+  settingsHeading: { fontSize: 16, fontWeight: '700', color: colors.textPrimary, marginBottom: spacing.md },
+  settingsLabel: {
+    fontSize: 13, fontWeight: '700', color: colors.textMuted,
+    textTransform: 'uppercase', letterSpacing: 1, marginBottom: 4,
+  },
+  settingsHint: { fontSize: 13, color: colors.textMuted, marginBottom: spacing.sm },
+  multiplierRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  multiplierInput: {
+    width: 64,
+    backgroundColor: colors.surfaceAlt,
+    borderRadius: radius.md,
+    paddingHorizontal: spacing.md,
+    paddingVertical: 12,
+    fontSize: 18,
+    fontWeight: '700',
+    color: colors.textPrimary,
+    textAlign: 'center',
+    borderWidth: 1.5,
+    borderColor: colors.border,
+  },
+  multiplierSuffix: { fontSize: 14, color: colors.textSecondary, fontWeight: '600' },
   footer: { padding: spacing.md, paddingBottom: spacing.lg },
   startBtn: { width: '100%' },
 });

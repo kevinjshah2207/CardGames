@@ -74,6 +74,9 @@ export default function GameScreen() {
           ),
           headerRight: () => (
             <View style={styles.headerActions}>
+              <Pressable onPress={() => router.push(`/game/${id}/players`)} hitSlop={8}>
+                <Ionicons name="people-outline" size={22} color={colors.textPrimary} />
+              </Pressable>
               <Pressable onPress={handleExport} hitSlop={8}>
                 <Ionicons name="share-outline" size={22} color={colors.textPrimary} />
               </Pressable>

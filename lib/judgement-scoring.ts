@@ -36,10 +36,11 @@ export function computeJudgementScores(
   bids: JudgementBid[],
   handsWon: JudgementHands[],
   prevCumulatives: Record<string, number>,
+  exactBidBonus = 10,
 ): JudgementScore[] {
   return bids.map(b => {
     const actual = handsWon.find(t => t.playerId === b.playerId)?.hands ?? 0;
-    const gameScore = actual === b.bid ? b.bid + 10 : 0;
+    const gameScore = actual === b.bid ? b.bid + exactBidBonus : 0;
     return {
       playerId: b.playerId,
       bid: b.bid,
@@ -50,8 +51,12 @@ export function computeJudgementScores(
   });
 }
 
-export function getJudgementCumulatives(games: JudgementGame[]): Record<string, number> {
+export function getJudgementCumulatives(
+  games: JudgementGame[],
+  players: JudgementPlayer[] = [],
+): Record<string, number> {
   const result: Record<string, number> = {};
+  for (const p of players) result[p.id] = p.startingScore ?? 0;
   for (const g of games) {
     for (const s of g.scores) {
       result[s.playerId] = s.cumulativeScore;
@@ -64,7 +69,7 @@ export function getJudgementLeaderboard(
   players: JudgementPlayer[],
   games: JudgementGame[],
 ): Array<{ playerId: string; name: string; total: number; rank: number }> {
-  const cumulatives = getJudgementCumulatives(games);
+  const cumulatives = getJudgementCumulatives(games, players);
   const sorted = [...players]
     .map(p => ({ playerId: p.id, name: p.name, total: cumulatives[p.id] ?? 0 }))
     .sort((a, b) => b.total - a.total);

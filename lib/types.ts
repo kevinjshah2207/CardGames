@@ -1,6 +1,8 @@
 export interface Player {
   id: string;
   name: string;
+  active?: boolean;
+  startingScore?: number;
 }
 
 export interface RoundEntry {
@@ -28,4 +30,5 @@ export interface Game {
   status: 'active' | 'completed';
   createdAt: number;
   completedAt?: number;
+  lossMultiplier?: number;
 }

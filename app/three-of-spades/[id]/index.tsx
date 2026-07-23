@@ -54,13 +54,14 @@ export default function TOSSessionScreen() {
 
   const isComplete = session.status === 'completed';
   const hasPending = !!session.pendingGame;
+  const activePlayers = session.players.filter(p => p.active !== false);
   const gamesDone = session.games.length;
   const nextGameIndex = hasPending ? session.pendingGame!.gameIndex : gamesDone;
-  const nextDealerIndex = getDealerIndex(session.firstDealerIndex, nextGameIndex, session.players.length);
-  const nextDealer = session.players[nextDealerIndex];
-  const bidOrderIndices = getBidOrder(nextDealerIndex, session.players.length);
-  const bidOrderPlayers = bidOrderIndices.map(i => session.players[i]);
-  const partnersNeeded = getPartnersNeeded(session.players.length);
+  const nextDealerIndex = getDealerIndex(session.firstDealerIndex, nextGameIndex, activePlayers.length);
+  const nextDealer = activePlayers[nextDealerIndex];
+  const bidOrderIndices = getBidOrder(nextDealerIndex, activePlayers.length);
+  const bidOrderPlayers = bidOrderIndices.map(i => activePlayers[i]);
+  const partnersNeeded = session.partnersNeeded ?? getPartnersNeeded(activePlayers.length);
 
   const leaderboard = getTOSLeaderboard(session.players, session.games);
   const rankEmoji = (rank: number) =>
@@ -78,6 +79,9 @@ export default function TOSSessionScreen() {
           ),
           headerRight: () => (
             <View style={styles.headerActions}>
+              <TouchableOpacity onPress={() => router.push(`/three-of-spades/${id}/players`)} activeOpacity={0.75}>
+                <Ionicons name="people-outline" size={22} color={colors.textPrimary} />
+              </TouchableOpacity>
               <TouchableOpacity onPress={handleExport} activeOpacity={0.75}>
                 <Ionicons name="share-outline" size={22} color={colors.textPrimary} />
               </TouchableOpacity>
