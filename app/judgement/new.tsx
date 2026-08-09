@@ -6,11 +6,15 @@ import {
 import { useRouter, Stack } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
-import { colors, radius, spacing } from '@/lib/theme';
+import { Ionicons } from '@expo/vector-icons';
+import { radius, spacing, type ThemeColors } from '@/lib/theme';
+import { useTheme, useThemedStyles } from '@/lib/use-theme';
 import { useJudgementStore } from '@/lib/judgement-store';
 import { Button } from '@/components/Button';
 
 export default function NewJudgementSession() {
+  const { colors } = useTheme();
+  const styles = useThemedStyles(makeStyles);
   const router = useRouter();
   const createSession = useJudgementStore((s) => s.createSession);
 
@@ -21,6 +25,11 @@ export default function NewJudgementSession() {
   const inputRefs = useRef<(TextInput | null)[]>([]);
 
   const filledPlayers = players.filter((n) => n.trim().length > 0);
+
+  const shuffleDealer = () => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    setFirstDealerIndex(Math.floor(Math.random() * filledPlayers.length));
+  };
   const maxCards = filledPlayers.length >= 2 ? Math.floor(52 / filledPlayers.length) : null;
   const showSettings = filledPlayers.length >= 2;
 
@@ -102,7 +111,13 @@ export default function NewJudgementSession() {
               <View style={styles.settings}>
                 <Text style={styles.settingsHeading}>Settings</Text>
 
-                <Text style={styles.settingsLabel}>First Dealer</Text>
+                <View style={styles.labelRow}>
+                  <Text style={styles.settingsLabel}>First Dealer</Text>
+                  <TouchableOpacity onPress={shuffleDealer} activeOpacity={0.7} style={styles.shuffleBtn}>
+                    <Ionicons name="shuffle" size={14} color={colors.primaryLight} />
+                    <Text style={styles.shuffleText}>Random</Text>
+                  </TouchableOpacity>
+                </View>
                 <View style={styles.chipRow}>
                   {filledPlayers.map((name, i) => (
                     <TouchableOpacity
@@ -192,7 +207,7 @@ export default function NewJudgementSession() {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: ThemeColors) => StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.bg },
   flex: { flex: 1 },
   scroll: { flex: 1 },
@@ -254,6 +269,9 @@ const styles = StyleSheet.create({
     marginTop: spacing.sm,
   },
   maxCardsHint: { fontSize: 13, color: colors.textMuted, marginBottom: spacing.sm, marginTop: -4 },
+  labelRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  shuffleBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 4, paddingHorizontal: 6 },
+  shuffleText: { fontSize: 12, fontWeight: '700', color: colors.primaryLight },
   chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginBottom: spacing.sm },
   chip: {
     paddingHorizontal: 16,
@@ -268,7 +286,7 @@ const styles = StyleSheet.create({
   chipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
   chipText: { fontSize: 14, fontWeight: '600', color: colors.textSecondary },
   chipSubText: { fontSize: 11, color: colors.textMuted, marginTop: 2 },
-  chipTextActive: { color: '#fff' },
+  chipTextActive: { color: colors.onAccent },
   bonusRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   bonusInput: {
     width: 72,

@@ -4,24 +4,38 @@ import { useRouter, useLocalSearchParams, Stack } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 import { LinearGradient } from 'expo-linear-gradient';
-import { colors, radius, spacing, fonts } from '@/lib/theme';
+import { radius, spacing, fonts, type ThemeColors } from '@/lib/theme';
+import { useTheme, useThemedStyles } from '@/lib/use-theme';
 import { useJudgementStore } from '@/lib/judgement-store';
 import {
-  getGameSequence, getTrumpForGame, getDealerIndex, getBidOrder, getForbiddenBid,
+  getGameSequence, getTrumpForGame, getForbiddenBid,
 } from '@/lib/judgement-scoring';
-import { TRUMP_LABEL, TRUMP_COLOR, JudgementBid, JudgementHands } from '@/lib/judgement-types';
+import { getDealerId, getBidOrderIds } from '@/lib/dealer';
+import { TRUMP_LABEL, getTrumpColor, JudgementBid, JudgementHands } from '@/lib/judgement-types';
 import { Button } from '@/components/Button';
 import { Stepper } from '@/components/Stepper';
 
 export default function GameEntryScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { colors } = useTheme();
+  const styles = useThemedStyles(makeStyles);
+  const { id, editIndex } = useLocalSearchParams<{ id: string; editIndex?: string }>();
   const router = useRouter();
   const session = useJudgementStore((s) => s.getSession(id));
   const addGame = useJudgementStore((s) => s.addGame);
+  const updateGame = useJudgementStore((s) => s.updateGame);
 
-  const [phase, setPhase] = useState<'bids' | 'hands'>('bids');
-  const [bids, setBids] = useState<Record<string, number>>({});
-  const [hands, setHands] = useState<Record<string, number>>({});
+  const editingGame = editIndex !== undefined
+    ? session?.games.find(g => g.gameIndex === parseInt(editIndex, 10))
+    : undefined;
+
+  // Editing opens on hands won — the bids are one tap back from there.
+  const [phase, setPhase] = useState<'bids' | 'hands'>(editingGame ? 'hands' : 'bids');
+  const [bids, setBids] = useState<Record<string, number>>(() =>
+    editingGame ? Object.fromEntries(editingGame.bids.map(b => [b.playerId, b.bid])) : {}
+  );
+  const [hands, setHands] = useState<Record<string, number>>(() =>
+    editingGame ? Object.fromEntries(editingGame.handsWon.map(h => [h.playerId, h.hands])) : {}
+  );
 
   if (!session) {
     return (
@@ -32,20 +46,28 @@ export default function GameEntryScreen() {
   }
 
   const sequence = getGameSequence(session.startFromMax, session.maxCards);
-  const gameIndex = session.games.length;
+  const gameIndex = editingGame ? editingGame.gameIndex : session.games.length;
 
-  if (gameIndex >= sequence.length) {
+  if (!editingGame && gameIndex >= sequence.length) {
     router.replace(`/judgement/${id}`);
     return null;
   }
 
-  const activePlayers = session.players.filter(p => p.active !== false);
-  const cardCount = sequence[gameIndex];
-  const trumpSuit = getTrumpForGame(gameIndex);
-  const dealerIndex = getDealerIndex(session.firstDealerIndex, gameIndex, activePlayers.length);
-  const dealer = activePlayers[dealerIndex];
-  const bidOrderIndices = getBidOrder(dealerIndex, activePlayers.length);
-  const bidOrderPlayers = bidOrderIndices.map(i => activePlayers[i]);
+  // Editing keeps the roster and setup the game was actually played with.
+  const activePlayers = editingGame
+    ? editingGame.bids
+        .map(b => session.players.find(p => p.id === b.playerId))
+        .filter((p): p is NonNullable<typeof p> => !!p)
+    : session.players.filter(p => p.active !== false);
+  const cardCount = editingGame ? editingGame.cardCount : sequence[gameIndex];
+  const trumpSuit = editingGame ? editingGame.trumpSuit : getTrumpForGame(gameIndex);
+  const dealerId = editingGame
+    ? (editingGame.dealerId ?? session.players[editingGame.dealerIndex]?.id)
+    : getDealerId(session.players, session.firstDealerId, session.firstDealerIndex, gameIndex);
+  const dealer = activePlayers.find(p => p.id === dealerId) ?? activePlayers[0];
+  const bidOrderPlayers = editingGame
+    ? activePlayers
+    : getBidOrderIds(session.players, dealer.id).map(pid => activePlayers.find(p => p.id === pid)!);
 
   // ── Bid phase helpers ──────────────────────────────────────────────────
   const nonDealerBids = bidOrderPlayers
@@ -83,11 +105,12 @@ export default function GameEntryScreen() {
     const gameBids: JudgementBid[] = bidOrderPlayers.map(p => ({ playerId: p.id, bid: bids[p.id] ?? 0 }));
     const gameHands: JudgementHands[] = activePlayers.map(p => ({ playerId: p.id, hands: hands[p.id] ?? 0 }));
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    addGame(id, gameBids, gameHands);
+    if (editingGame) updateGame(id, editingGame.gameIndex, gameBids, gameHands);
+    else addGame(id, gameBids, gameHands);
     router.back();
   };
 
-  const trumpColor = TRUMP_COLOR[trumpSuit];
+  const trumpColor = getTrumpColor(trumpSuit, colors);
 
   const gameBanner = (
     <View style={styles.gameBanner}>
@@ -114,7 +137,7 @@ export default function GameEntryScreen() {
     const bidTotal = bidOrderPlayers.reduce((s, p) => s + (bids[p.id] ?? 0), 0);
     return (
       <>
-        <Stack.Screen options={{ title: `Game ${gameIndex + 1} · Bids` }} />
+        <Stack.Screen options={{ title: `${editingGame ? 'Edit ' : ''}Game ${gameIndex + 1} · Bids` }} />
         <SafeAreaView style={styles.safe} edges={['bottom']}>
           <ScrollView style={styles.scroll} contentContainerStyle={styles.container} showsVerticalScrollIndicator={false}>
             {gameBanner}
@@ -171,7 +194,7 @@ export default function GameEntryScreen() {
   // ── Hands phase ────────────────────────────────────────────────────────
   return (
     <>
-      <Stack.Screen options={{ title: `Game ${gameIndex + 1} · Hands Won` }} />
+      <Stack.Screen options={{ title: `${editingGame ? 'Edit ' : ''}Game ${gameIndex + 1} · Hands Won` }} />
       <SafeAreaView style={styles.safe} edges={['bottom']}>
         <ScrollView style={styles.scroll} contentContainerStyle={styles.container} showsVerticalScrollIndicator={false}>
           {gameBanner}
@@ -241,14 +264,14 @@ export default function GameEntryScreen() {
           <Pressable style={styles.backToPhase} onPress={() => setPhase('bids')}>
             <Text style={styles.backToPhaseText}>← Edit Bids</Text>
           </Pressable>
-          <Button label="Confirm Game" onPress={handleConfirm} disabled={!handTotalValid} style={styles.actionBtn} />
+          <Button label={editingGame ? 'Save Changes' : 'Confirm Game'} onPress={handleConfirm} disabled={!handTotalValid} style={styles.actionBtn} />
         </View>
       </SafeAreaView>
     </>
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: ThemeColors) => StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.bg },
   scroll: { flex: 1 },
   container: { padding: spacing.md, paddingBottom: 20 },

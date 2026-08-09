@@ -21,6 +21,7 @@ export interface Round {
   declarerId: string;
   entries: RoundEntry[];
   scores: RoundScore[];
+  declarerWon?: boolean;
 }
 
 export interface Game {
@@ -31,4 +32,5 @@ export interface Game {
   createdAt: number;
   completedAt?: number;
   lossMultiplier?: number;
+  declareWinBonus?: boolean;
 }

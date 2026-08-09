@@ -2,10 +2,13 @@ import React from 'react';
 import { View, Text, StyleSheet, ScrollView } from 'react-native';
 import { Stack } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { colors, radius, spacing } from '@/lib/theme';
-import { TRUMP_LABEL, TRUMP_COLOR, TRUMP_ORDER } from '@/lib/judgement-types';
+import { radius, spacing, type ThemeColors } from '@/lib/theme';
+import { useTheme, useThemedStyles } from '@/lib/use-theme';
+import { TRUMP_LABEL, getTrumpColor, TRUMP_ORDER } from '@/lib/judgement-types';
 
 export default function JudgementRulesScreen() {
+  const { colors } = useTheme();
+  const styles = useThemedStyles(makeStyles);
   return (
     <>
       <Stack.Screen options={{ title: 'Rules — Judgement' }} />
@@ -29,7 +32,7 @@ export default function JudgementRulesScreen() {
             <View style={styles.trumpTable}>
               {TRUMP_ORDER.map((suit, i) => (
                 <View key={suit} style={[styles.trumpRow, i % 2 === 1 && styles.trumpRowAlt]}>
-                  <Text style={[styles.trumpLabel, { color: TRUMP_COLOR[suit] }]}>
+                  <Text style={[styles.trumpLabel, { color: getTrumpColor(suit, colors) }]}>
                     {TRUMP_LABEL[suit]}
                   </Text>
                   <Text style={styles.trumpGame}>Game {i + 1}, {i + 6}, {i + 11}…</Text>
@@ -85,6 +88,7 @@ export default function JudgementRulesScreen() {
 }
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
+  const styles = useThemedStyles(makeStyles);
   return (
     <View style={styles.section}>
       <Text style={styles.sectionTitle}>{title}</Text>
@@ -94,10 +98,12 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 }
 
 function RuleText({ children }: { children: React.ReactNode }) {
+  const styles = useThemedStyles(makeStyles);
   return <Text style={styles.ruleText}>{children}</Text>;
 }
 
 function RuleItem({ number, text }: { number: number; text: string }) {
+  const styles = useThemedStyles(makeStyles);
   return (
     <View style={styles.ruleItem}>
       <View style={styles.ruleNumber}>
@@ -108,7 +114,7 @@ function RuleItem({ number, text }: { number: number; text: string }) {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: ThemeColors) => StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.bg },
   container: { padding: spacing.md, paddingBottom: 40 },
   section: { marginBottom: spacing.lg },
@@ -128,7 +134,7 @@ const styles = StyleSheet.create({
     alignItems: 'center', justifyContent: 'center',
     marginTop: 1, flexShrink: 0,
   },
-  ruleNumberText: { fontSize: 12, fontWeight: '800', color: '#fff' },
+  ruleNumberText: { fontSize: 12, fontWeight: '800', color: colors.onAccent },
   ruleItemText: { flex: 1, fontSize: 15, color: colors.textSecondary, lineHeight: 22 },
   trumpTable: { backgroundColor: colors.surface, borderRadius: radius.md, overflow: 'hidden', marginTop: spacing.sm },
   trumpRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: spacing.md },

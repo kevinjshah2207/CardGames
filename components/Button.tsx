@@ -1,7 +1,8 @@
 import React from 'react';
 import { Pressable, Text, StyleSheet, ViewStyle, ActivityIndicator } from 'react-native';
 import Animated, { useSharedValue, useAnimatedStyle, withSpring } from 'react-native-reanimated';
-import { colors, radius, spacing, fonts } from '@/lib/theme';
+import { radius, spacing, fonts, type ThemeColors } from '@/lib/theme';
+import { useTheme, useThemedStyles } from '@/lib/use-theme';
 
 interface Props {
   label: string;
@@ -15,6 +16,8 @@ interface Props {
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
 export function Button({ label, onPress, variant = 'primary', disabled, loading, style }: Props) {
+  const { colors } = useTheme();
+  const styles = useThemedStyles(makeStyles);
   const scale = useSharedValue(1);
 
   const animStyle = useAnimatedStyle(() => ({
@@ -26,7 +29,9 @@ export function Button({ label, onPress, variant = 'primary', disabled, loading,
   else if (variant === 'danger') bg = colors.danger;
   else if (variant === 'secondary') bg = colors.surfaceAlt;
 
-  const textColor = variant === 'ghost' ? colors.primary : colors.textPrimary;
+  let textColor = colors.textPrimary;
+  if (variant === 'ghost') textColor = colors.primary;
+  else if (variant === 'primary' || variant === 'danger') textColor = colors.onAccent;
 
   return (
     <AnimatedPressable
@@ -52,7 +57,7 @@ export function Button({ label, onPress, variant = 'primary', disabled, loading,
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: ThemeColors) => StyleSheet.create({
   base: {
     paddingVertical: spacing.md,
     paddingHorizontal: spacing.lg,

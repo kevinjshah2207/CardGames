@@ -1,15 +1,28 @@
 import React from 'react';
-import { View, Text, StyleSheet, FlatList, TouchableOpacity } from 'react-native';
+import { View, Text, StyleSheet, FlatList, TouchableOpacity, Pressable } from 'react-native';
 import { useRouter, Stack } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { colors, radius, spacing } from '@/lib/theme';
+import { Ionicons } from '@expo/vector-icons';
+import * as Haptics from 'expo-haptics';
+import { radius, spacing, type ThemeColors } from '@/lib/theme';
+import { useTheme, useThemedStyles } from '@/lib/use-theme';
+import { confirmAction } from '@/lib/confirm';
 import { useGameStore } from '@/lib/store';
 import { getLeaderboard } from '@/lib/scoring';
 import { Game } from '@/lib/types';
 
 export default function HistoryScreen() {
+  const styles = useThemedStyles(makeStyles);
   const router = useRouter();
   const games = useGameStore((s) => s.games);
+  const deleteGame = useGameStore((s) => s.deleteGame);
+
+  const handleDelete = (gameId: string, label: string) => {
+    confirmAction(`Delete ${label}?`, 'This cannot be undone.', 'Delete', () => {
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+      deleteGame(gameId);
+    }, true);
+  };
 
   return (
     <>
@@ -25,7 +38,13 @@ export default function HistoryScreen() {
             data={games}
             keyExtractor={(g) => g.id}
             contentContainerStyle={styles.list}
-            renderItem={({ item }) => <GameHistoryItem game={item} onPress={() => router.push(`/game/${item.id}`)} />}
+            renderItem={({ item }) => (
+              <GameHistoryItem
+                game={item}
+                onPress={() => router.push(`/game/${item.id}`)}
+                onDelete={() => handleDelete(item.id, item.players.map((p) => p.name).join(', '))}
+              />
+            )}
           />
         )}
       </SafeAreaView>
@@ -33,7 +52,13 @@ export default function HistoryScreen() {
   );
 }
 
-function GameHistoryItem({ game, onPress }: { game: Game; onPress: () => void }) {
+function GameHistoryItem({ game, onPress, onDelete }: {
+  game: Game;
+  onPress: () => void;
+  onDelete: () => void;
+}) {
+  const { colors } = useTheme();
+  const styles = useThemedStyles(makeStyles);
   const lb = getLeaderboard(game.players, game.rounds);
   const winner = lb[0];
   const date = new Date(game.createdAt);
@@ -54,18 +79,24 @@ function GameHistoryItem({ game, onPress }: { game: Game; onPress: () => void })
           {winner && game.rounds.length > 0 ? `  ·  🏆 ${winner.name} (${winner.total}pts)` : ''}
         </Text>
       </View>
+      <Pressable style={styles.deleteBtn} hitSlop={6} onPress={onDelete}>
+        <Ionicons name="trash-outline" size={16} color={colors.textMuted} />
+      </Pressable>
     </TouchableOpacity>
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: ThemeColors) => StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.bg },
   list: { padding: spacing.md, gap: spacing.sm },
   card: {
     backgroundColor: colors.surface,
     borderRadius: radius.md,
     padding: spacing.md,
+    flexDirection: 'row',
+    alignItems: 'center',
   },
+  deleteBtn: { paddingLeft: spacing.sm, paddingVertical: 4 },
   cardLeft: { flex: 1 },
   cardTopRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 },
   cardPlayers: { flex: 1, fontSize: 15, fontWeight: '600', color: colors.textPrimary, marginRight: spacing.sm },

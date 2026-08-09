@@ -1,16 +1,19 @@
 import React, { useState, useMemo } from 'react';
 import {
   View, Text, StyleSheet, ScrollView, TextInput,
-  TouchableOpacity, KeyboardAvoidingView, Platform,
+  TouchableOpacity, KeyboardAvoidingView, Platform, Pressable,
 } from 'react-native';
 import { useRouter, useLocalSearchParams, Stack } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
-import { colors, radius, spacing } from '@/lib/theme';
+import { Ionicons } from '@expo/vector-icons';
+import { radius, spacing, type ThemeColors } from '@/lib/theme';
+import { useTheme, useThemedStyles } from '@/lib/use-theme';
+import { confirmAction } from '@/lib/confirm';
 import { useTOSStore } from '@/lib/three-of-spades-store';
 import { getPartnersNeeded, MIN_BID, TOTAL_POINTS } from '@/lib/three-of-spades-scoring';
 import {
-  SUITS, RANKS, SUIT_LABEL, SUIT_SYMBOL, SUIT_COLOR,
+  SUITS, RANKS, SUIT_LABEL, SUIT_SYMBOL, getSuitColor,
   Suit, Rank, PartnerCard, cardLabel,
 } from '@/lib/three-of-spades-types';
 import { Button } from '@/components/Button';
@@ -18,26 +21,39 @@ import { Button } from '@/components/Button';
 type Phase = 'auction' | 'setup' | 'results';
 
 export default function TOSGameScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { colors } = useTheme();
+  const styles = useThemedStyles(makeStyles);
+  const { id, editIndex } = useLocalSearchParams<{ id: string; editIndex?: string }>();
   const router = useRouter();
   const session = useTOSStore((s) => s.getSession(id));
   const startGame = useTOSStore((s) => s.startGame);
   const finalizeGame = useTOSStore((s) => s.finalizeGame);
+  const updateGame = useTOSStore((s) => s.updateGame);
+  const deleteGame = useTOSStore((s) => s.deleteGame);
+
+  const editingGame = editIndex !== undefined
+    ? session?.games.find(g => g.gameIndex === parseInt(editIndex, 10))
+    : undefined;
 
   const hasPending = !!session?.pendingGame;
-  const [phase, setPhase] = useState<Phase>(hasPending ? 'results' : 'auction');
+  // Editing opens on results — a mistyped points total is the common fix, and
+  // the auction/trump screens stay one tap away.
+  const [phase, setPhase] = useState<Phase>(() => {
+    if (editingGame) return 'results';
+    return hasPending ? 'results' : 'auction';
+  });
 
   // Auction state
-  const [bidderId, setBidderId] = useState<string>('');
-  const [bidRaw, setBidRaw] = useState('');
+  const [bidderId, setBidderId] = useState<string>(editingGame?.bidderId ?? '');
+  const [bidRaw, setBidRaw] = useState(editingGame ? String(editingGame.finalBid) : '');
 
   // Setup state
-  const [trumpSuit, setTrumpSuit] = useState<Suit | null>(null);
-  const [partnerCards, setPartnerCards] = useState<PartnerCard[]>([]);
+  const [trumpSuit, setTrumpSuit] = useState<Suit | null>(editingGame?.trumpSuit ?? null);
+  const [partnerCards, setPartnerCards] = useState<PartnerCard[]>(editingGame?.partnerCards ?? []);
 
   // Results state
-  const [partnerPlayerIds, setPartnerPlayerIds] = useState<string[]>([]);
-  const [pointsRaw, setPointsRaw] = useState('');
+  const [partnerPlayerIds, setPartnerPlayerIds] = useState<string[]>(editingGame?.partnerPlayerIds ?? []);
+  const [pointsRaw, setPointsRaw] = useState(editingGame ? String(editingGame.biddingTeamPoints) : '');
 
   if (!session) {
     return (
@@ -47,7 +63,12 @@ export default function TOSGameScreen() {
     );
   }
 
-  const activePlayers = session.players.filter(p => p.active !== false);
+  // Editing keeps the roster the game was actually played with.
+  const activePlayers = editingGame
+    ? editingGame.scores
+        .map(s => session.players.find(p => p.id === s.playerId))
+        .filter((p): p is NonNullable<typeof p> => !!p)
+    : session.players.filter(p => p.active !== false);
   const partnersNeeded = session.partnersNeeded ?? getPartnersNeeded(activePlayers.length);
   const totalPoints = session.totalPoints ?? TOTAL_POINTS;
   const minBid = session.minBid ?? MIN_BID;
@@ -59,11 +80,12 @@ export default function TOSGameScreen() {
   const handleLockAuction = () => {
     if (!bidValid) return;
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    const initialCards: PartnerCard[] = Array.from({ length: partnersNeeded }, () => ({
-      rank: 'A' as Rank,
-      suit: 'spades' as Suit,
-    }));
-    setPartnerCards(initialCards);
+    if (partnerCards.length !== partnersNeeded) {
+      setPartnerCards(Array.from({ length: partnersNeeded }, () => ({
+        rank: 'A' as Rank,
+        suit: 'spades' as Suit,
+      })));
+    }
     setPhase('setup');
   };
 
@@ -77,12 +99,20 @@ export default function TOSGameScreen() {
   const handleSaveSetup = () => {
     if (!setupValid) return;
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    if (editingGame) {
+      setPhase('results');
+      return;
+    }
     startGame(id, bidderId, bidVal, trumpSuit!, partnerCards);
     router.back();
   };
 
   // ── Results phase ─────────────────────────────────────────────────────
-  const pending = session.pendingGame;
+  // While editing, the results screen reads the in-progress edits rather than
+  // a stored pending game.
+  const pending = editingGame
+    ? { gameIndex: editingGame.gameIndex, bidderId, finalBid: bidVal, trumpSuit: trumpSuit!, partnerCards }
+    : session.pendingGame;
   const pendingBidder = pending ? session.players.find(p => p.id === pending.bidderId) : null;
 
   const togglePartner = (playerId: string) => {
@@ -101,16 +131,49 @@ export default function TOSGameScreen() {
   const handleConfirmResults = () => {
     if (!resultsValid || !pending) return;
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    finalizeGame(id, partnerPlayerIds, pointsVal);
+    if (editingGame) {
+      updateGame(id, editingGame.gameIndex, {
+        bidderId, finalBid: bidVal, trumpSuit: trumpSuit!, partnerCards,
+        partnerPlayerIds, biddingTeamPoints: pointsVal,
+      });
+    } else {
+      finalizeGame(id, partnerPlayerIds, pointsVal);
+    }
     router.back();
   };
 
+  const handleDelete = () => {
+    if (!editingGame) return;
+    confirmAction(
+      `Delete Game ${editingGame.gameIndex + 1}?`,
+      'Later games will be renumbered and every total recalculated.',
+      'Delete',
+      () => {
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+        deleteGame(id, editingGame.gameIndex);
+        router.back();
+      },
+      true
+    );
+  };
+
+  const editHeaderRight = editingGame
+    ? () => (
+        <Pressable onPress={handleDelete} hitSlop={8}>
+          <Ionicons name="trash-outline" size={22} color={colors.danger} />
+        </Pressable>
+      )
+    : undefined;
+
   // ── Auction phase render ──────────────────────────────────────────────
   if (phase === 'auction') {
-    const gameIndex = session.games.length;
+    const gameIndex = editingGame ? editingGame.gameIndex : session.games.length;
     return (
       <>
-        <Stack.Screen options={{ title: `Game ${gameIndex + 1} · Auction` }} />
+        <Stack.Screen options={{
+          title: `${editingGame ? 'Edit ' : ''}Game ${gameIndex + 1} · Auction`,
+          headerRight: editHeaderRight,
+        }} />
         <SafeAreaView style={styles.safe} edges={['bottom']}>
           <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={88}>
             <ScrollView style={styles.scroll} contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
@@ -159,10 +222,13 @@ export default function TOSGameScreen() {
   // ── Setup phase render ────────────────────────────────────────────────
   if (phase === 'setup') {
     const bidder = activePlayers.find(p => p.id === bidderId);
-    const gameIndex = session.games.length;
+    const gameIndex = editingGame ? editingGame.gameIndex : session.games.length;
     return (
       <>
-        <Stack.Screen options={{ title: `Game ${gameIndex + 1} · Setup` }} />
+        <Stack.Screen options={{
+          title: `${editingGame ? 'Edit ' : ''}Game ${gameIndex + 1} · Setup`,
+          headerRight: editHeaderRight,
+        }} />
         <SafeAreaView style={styles.safe} edges={['bottom']}>
           <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={88}>
             <ScrollView style={styles.scroll} contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
@@ -185,7 +251,7 @@ export default function TOSGameScreen() {
                     }}
                     activeOpacity={0.75}
                   >
-                    <Text style={[styles.suitSymbol, { color: SUIT_COLOR[suit] }]}>{SUIT_SYMBOL[suit]}</Text>
+                    <Text style={[styles.suitSymbol, { color: getSuitColor(suit, colors) }]}>{SUIT_SYMBOL[suit]}</Text>
                     <Text style={[styles.suitName, trumpSuit === suit && styles.suitNameActive]}>
                       {suit.charAt(0).toUpperCase() + suit.slice(1)}
                     </Text>
@@ -212,7 +278,7 @@ export default function TOSGameScreen() {
                             onPress={() => updatePartnerCard(idx, { suit })}
                             activeOpacity={0.75}
                           >
-                            <Text style={[styles.suitSymbolSm, { color: SUIT_COLOR[suit] }]}>{SUIT_SYMBOL[suit]}</Text>
+                            <Text style={[styles.suitSymbolSm, { color: getSuitColor(suit, colors) }]}>{SUIT_SYMBOL[suit]}</Text>
                           </TouchableOpacity>
                         ))}
                       </View>
@@ -233,7 +299,7 @@ export default function TOSGameScreen() {
                       </ScrollView>
                       <View style={styles.cardPreviewRow}>
                         <Text style={styles.cardPreview}>
-                          Called card: <Text style={[styles.cardPreviewValue, { color: SUIT_COLOR[card.suit] }]}>{cardLabel(card)}</Text>
+                          Called card: <Text style={[styles.cardPreviewValue, { color: getSuitColor(card.suit, colors) }]}>{cardLabel(card)}</Text>
                         </Text>
                         {session.twoDecks && (
                           <View style={styles.copyRow}>
@@ -261,7 +327,7 @@ export default function TOSGameScreen() {
               <TouchableOpacity style={styles.backLink} onPress={() => setPhase('auction')} activeOpacity={0.7}>
                 <Text style={styles.backLinkText}>← Back to Auction</Text>
               </TouchableOpacity>
-              <Button label="Save & Play →" onPress={handleSaveSetup} disabled={!setupValid} style={styles.footerBtn} />
+              <Button label={editingGame ? 'Next: Results →' : 'Save & Play →'} onPress={handleSaveSetup} disabled={!setupValid} style={styles.footerBtn} />
             </View>
           </KeyboardAvoidingView>
         </SafeAreaView>
@@ -279,7 +345,10 @@ export default function TOSGameScreen() {
 
   return (
     <>
-      <Stack.Screen options={{ title: `Game ${pending.gameIndex + 1} · Results` }} />
+      <Stack.Screen options={{
+        title: `${editingGame ? 'Edit ' : ''}Game ${pending.gameIndex + 1} · Results`,
+        headerRight: editHeaderRight,
+      }} />
       <SafeAreaView style={styles.safe} edges={['bottom']}>
         <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={88}>
           <ScrollView style={styles.scroll} contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
@@ -287,7 +356,7 @@ export default function TOSGameScreen() {
               <Text style={styles.recapText}>
                 {pendingBidder.name} bid <Text style={styles.recapHighlight}>{pending.finalBid}</Text>
                 {'  ·  '}
-                <Text style={{ color: SUIT_COLOR[pending.trumpSuit] }}>{SUIT_LABEL[pending.trumpSuit]}</Text> trump
+                <Text style={{ color: getSuitColor(pending.trumpSuit, colors) }}>{SUIT_LABEL[pending.trumpSuit]}</Text> trump
               </Text>
               {pending.partnerCards.length > 0 && (
                 <Text style={styles.recapSub}>
@@ -383,8 +452,13 @@ export default function TOSGameScreen() {
           </ScrollView>
 
           <View style={styles.footer}>
+            {editingGame && (
+              <TouchableOpacity style={styles.backLink} onPress={() => setPhase('auction')} activeOpacity={0.7}>
+                <Text style={styles.backLinkText}>← Edit bidder, bid, trump &amp; partners</Text>
+              </TouchableOpacity>
+            )}
             <Button
-              label="Confirm Results"
+              label={editingGame ? 'Save Changes' : 'Confirm Results'}
               onPress={handleConfirmResults}
               disabled={!resultsValid}
               style={styles.footerBtn}
@@ -396,7 +470,7 @@ export default function TOSGameScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: ThemeColors) => StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.bg },
   flex: { flex: 1 },
   scroll: { flex: 1 },
@@ -415,7 +489,7 @@ const styles = StyleSheet.create({
   },
   playerChipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
   playerChipText: { fontSize: 15, fontWeight: '600', color: colors.textSecondary },
-  playerChipTextActive: { color: '#fff' },
+  playerChipTextActive: { color: colors.onAccent },
   bidInputRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   bidInput: {
     width: 100,
@@ -472,7 +546,7 @@ const styles = StyleSheet.create({
   },
   rankChipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
   rankText: { fontSize: 14, fontWeight: '700', color: colors.textSecondary },
-  rankTextActive: { color: '#fff' },
+  rankTextActive: { color: colors.onAccent },
   cardPreviewRow: { marginTop: spacing.sm },
   cardPreview: { fontSize: 14, color: colors.textSecondary, marginBottom: spacing.sm },
   cardPreviewValue: { fontWeight: '800', fontSize: 16 },
@@ -484,7 +558,7 @@ const styles = StyleSheet.create({
   },
   copyChipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
   copyChipText: { fontSize: 13, fontWeight: '600', color: colors.textSecondary },
-  copyChipTextActive: { color: '#fff' },
+  copyChipTextActive: { color: colors.onAccent },
   resultPreview: { fontSize: 15, fontWeight: '700', flex: 1 },
   resultWon: { color: colors.success },
   resultLost: { color: colors.danger },

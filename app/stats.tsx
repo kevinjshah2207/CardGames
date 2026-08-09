@@ -2,7 +2,8 @@ import React from 'react';
 import { View, Text, StyleSheet, ScrollView } from 'react-native';
 import { Stack } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { colors, radius, spacing } from '@/lib/theme';
+import { radius, spacing, type ThemeColors } from '@/lib/theme';
+import { useThemedStyles } from '@/lib/use-theme';
 import { useGameStore } from '@/lib/store';
 import { getLeaderboard } from '@/lib/scoring';
 
@@ -16,6 +17,7 @@ interface PlayerStat {
 }
 
 export default function StatsScreen() {
+  const styles = useThemedStyles(makeStyles);
   const games = useGameStore((s) => s.games);
   const completedGames = games.filter((g) => g.status === 'completed' && g.rounds.length > 0);
 
@@ -87,6 +89,7 @@ export default function StatsScreen() {
 }
 
 function StatPill({ label, value }: { label: string; value: string }) {
+  const styles = useThemedStyles(makeStyles);
   return (
     <View style={styles.pill}>
       <Text style={styles.pillValue}>{value}</Text>
@@ -95,7 +98,7 @@ function StatPill({ label, value }: { label: string; value: string }) {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: ThemeColors) => StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.bg },
   container: { padding: spacing.md },
   summary: { flexDirection: 'row', gap: spacing.sm, marginBottom: spacing.lg },

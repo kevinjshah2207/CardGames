@@ -51,6 +51,21 @@ export function computeJudgementScores(
   });
 }
 
+export function recomputeJudgementGames(
+  games: JudgementGame[],
+  players: JudgementPlayer[],
+  exactBidBonus?: number,
+): JudgementGame[] {
+  const cumulatives: Record<string, number> = {};
+  for (const p of players) cumulatives[p.id] = p.startingScore ?? 0;
+
+  return games.map(g => {
+    const scores = computeJudgementScores(g.bids, g.handsWon, cumulatives, exactBidBonus);
+    for (const s of scores) cumulatives[s.playerId] = s.cumulativeScore;
+    return { ...g, scores };
+  });
+}
+
 export function getJudgementCumulatives(
   games: JudgementGame[],
   players: JudgementPlayer[] = [],

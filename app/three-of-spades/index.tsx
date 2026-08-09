@@ -1,17 +1,33 @@
-import React from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
+import React, { useState } from 'react';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Pressable } from 'react-native';
 import { useRouter, Stack } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { colors, radius, spacing } from '@/lib/theme';
+import { Ionicons } from '@expo/vector-icons';
+import * as Haptics from 'expo-haptics';
+import { radius, spacing, type ThemeColors } from '@/lib/theme';
+import { useTheme, useThemedStyles } from '@/lib/use-theme';
+import { confirmAction } from '@/lib/confirm';
 import { useTOSStore } from '@/lib/three-of-spades-store';
 import { getTOSLeaderboard } from '@/lib/three-of-spades-scoring';
 
 export default function TOSHub() {
+  const { colors } = useTheme();
+  const styles = useThemedStyles(makeStyles);
   const router = useRouter();
   const sessions = useTOSStore((s) => s.sessions);
+  const deleteSession = useTOSStore((s) => s.deleteSession);
+  const [showAllCompleted, setShowAllCompleted] = useState(false);
 
   const activeSessions = sessions.filter((s) => s.status === 'active');
   const completedSessions = sessions.filter((s) => s.status === 'completed');
+  const visibleCompleted = showAllCompleted ? completedSessions : completedSessions.slice(0, 3);
+
+  const handleDelete = (sessionId: string, label: string) => {
+    confirmAction(`Delete ${label}?`, 'This cannot be undone.', 'Delete', () => {
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+      deleteSession(sessionId);
+    }, true);
+  };
 
   return (
     <>
@@ -56,6 +72,13 @@ export default function TOSHub() {
                     <View style={styles.activePill}>
                       <Text style={styles.activePillText}>{hasPending ? 'Playing' : 'Active'}</Text>
                     </View>
+                    <Pressable
+                      style={styles.deleteBtn}
+                      hitSlop={6}
+                      onPress={() => handleDelete(session.id, session.players.map((p) => p.name).join(', '))}
+                    >
+                      <Ionicons name="trash-outline" size={16} color={colors.textMuted} />
+                    </Pressable>
                   </TouchableOpacity>
                 );
               })}
@@ -65,7 +88,7 @@ export default function TOSHub() {
           {completedSessions.length > 0 && (
             <View style={styles.section}>
               <Text style={styles.sectionTitle}>Completed</Text>
-              {completedSessions.slice(0, 3).map((session) => {
+              {visibleCompleted.map((session) => {
                 const winner = getTOSLeaderboard(session.players, session.games)[0];
                 return (
                   <TouchableOpacity
@@ -86,9 +109,27 @@ export default function TOSHub() {
                     <Text style={styles.sessionCardDate}>
                       {new Date(session.createdAt).toLocaleDateString()}
                     </Text>
+                    <Pressable
+                      style={styles.deleteBtn}
+                      hitSlop={6}
+                      onPress={() => handleDelete(session.id, session.players.map((p) => p.name).join(', '))}
+                    >
+                      <Ionicons name="trash-outline" size={16} color={colors.textMuted} />
+                    </Pressable>
                   </TouchableOpacity>
                 );
               })}
+              {completedSessions.length > 3 && (
+                <TouchableOpacity
+                  style={styles.showAllBtn}
+                  onPress={() => setShowAllCompleted((v) => !v)}
+                  activeOpacity={0.7}
+                >
+                  <Text style={styles.showAllText}>
+                    {showAllCompleted ? 'Show less ▴' : `Show all ${completedSessions.length} ▾`}
+                  </Text>
+                </TouchableOpacity>
+              )}
             </View>
           )}
 
@@ -105,7 +146,7 @@ export default function TOSHub() {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: ThemeColors) => StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.bg },
   scroll: { flex: 1 },
   container: { padding: spacing.md, paddingBottom: 40 },
@@ -119,8 +160,8 @@ const styles = StyleSheet.create({
     gap: 10,
     marginBottom: spacing.sm,
   },
-  newBtnIcon: { fontSize: 22, color: colors.textPrimary, fontWeight: '300' },
-  newBtnLabel: { fontSize: 18, fontWeight: '700', color: colors.textPrimary },
+  newBtnIcon: { fontSize: 22, color: colors.onAccent, fontWeight: '300' },
+  newBtnLabel: { fontSize: 18, fontWeight: '700', color: colors.onAccent },
   rulesLink: {
     backgroundColor: colors.surface,
     borderRadius: radius.md,
@@ -151,6 +192,9 @@ const styles = StyleSheet.create({
   sessionCardTitle: { fontSize: 15, fontWeight: '600', color: colors.textPrimary, marginBottom: 2 },
   sessionCardMeta: { fontSize: 13, color: colors.textSecondary },
   sessionCardDate: { fontSize: 12, color: colors.textMuted },
+  deleteBtn: { paddingLeft: spacing.sm, paddingVertical: 4 },
+  showAllBtn: { padding: spacing.sm, alignItems: 'center' },
+  showAllText: { fontSize: 13, fontWeight: '600', color: colors.textSecondary },
   activePill: {
     backgroundColor: colors.success + '22',
     borderRadius: 20,

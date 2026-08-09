@@ -5,21 +5,28 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { colors, radius, spacing, fonts } from '@/lib/theme';
+import { radius, spacing, fonts, type ThemeColors } from '@/lib/theme';
+import { useTheme, useThemedStyles } from '@/lib/use-theme';
 import { confirmAction } from '@/lib/confirm';
 import { exportText, formatDeclareExport } from '@/lib/export';
 import { useGameStore } from '@/lib/store';
-import { getLeaderboard } from '@/lib/scoring';
+import { getLeaderboard, signed } from '@/lib/scoring';
 import { Button } from '@/components/Button';
+import { ScoreChart } from '@/components/ScoreChart';
+import { buildScoreSeries } from '@/lib/chart';
 import { Round } from '@/lib/types';
 
 export default function GameScreen() {
+  const { colors } = useTheme();
+  const styles = useThemedStyles(makeStyles);
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const game = useGameStore((s) => s.getGame(id));
   const completeGame = useGameStore((s) => s.completeGame);
   const deleteGame = useGameStore((s) => s.deleteGame);
-  const [showRounds, setShowRounds] = useState(false);
+  const deleteRound = useGameStore((s) => s.deleteRound);
+  const [showRounds, setShowRounds] = useState(true);
+  const [showChart, setShowChart] = useState(false);
 
   if (!game) {
     return (
@@ -48,6 +55,21 @@ export default function GameScreen() {
   const handleExit = () => {
     if (router.canGoBack()) router.back();
     else router.replace('/');
+  };
+
+  const handleUndo = () => {
+    const last = game.rounds[game.rounds.length - 1];
+    if (!last) return;
+    confirmAction(
+      'Undo Last Round',
+      `Round ${game.rounds.length} will be removed and every total recalculated.`,
+      'Undo',
+      () => {
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+        deleteRound(game.id, last.id);
+      },
+      true
+    );
   };
 
   const handleExport = () => {
@@ -82,7 +104,7 @@ export default function GameScreen() {
               </Pressable>
               <Pressable onPress={handleDelete} hitSlop={8}>
                 <View style={styles.deleteBtn}>
-                  <Ionicons name="trash-outline" size={18} color="#fff" />
+                  <Ionicons name="trash-outline" size={18} color={colors.onAccent} />
                 </View>
               </Pressable>
             </View>
@@ -126,15 +148,33 @@ export default function GameScreen() {
             })}
           </View>
 
+          {game.rounds.length >= 2 && (
+            <>
+              <Pressable style={styles.chartToggle} onPress={() => setShowChart((v) => !v)}>
+                <Text style={styles.chartToggleText}>
+                  {showChart ? '▲' : '▼'}  Score chart
+                </Text>
+              </Pressable>
+              {showChart && <ScoreChart series={buildScoreSeries(game.players, game.rounds)} />}
+            </>
+          )}
+
           {game.rounds.length > 0 && (
-            <Pressable
-              style={styles.roundsToggle}
-              onPress={() => setShowRounds((v) => !v)}
-            >
-              <Text style={styles.roundsToggleText}>
-                {showRounds ? '▲' : '▼'}  {game.rounds.length} Round{game.rounds.length !== 1 ? 's' : ''} Played
-              </Text>
-            </Pressable>
+            <View style={styles.roundsBar}>
+              <Pressable
+                style={[styles.roundsToggle, styles.roundsToggleGrow]}
+                onPress={() => setShowRounds((v) => !v)}
+              >
+                <Text style={styles.roundsToggleText}>
+                  {showRounds ? '▲' : '▼'}  {game.rounds.length} Round{game.rounds.length !== 1 ? 's' : ''} Played  ·  tap one to edit
+                </Text>
+              </Pressable>
+              {game.status === 'active' && (
+                <Pressable style={styles.undoBtn} onPress={handleUndo}>
+                  <Ionicons name="arrow-undo-outline" size={18} color={colors.textSecondary} />
+                </Pressable>
+              )}
+            </View>
           )}
 
           {showRounds && (
@@ -145,6 +185,7 @@ export default function GameScreen() {
                   round={round}
                   roundNumber={idx + 1}
                   players={game.players}
+                  onEdit={() => router.push(`/game/${id}/round?roundId=${round.id}`)}
                 />
               ))}
             </View>
@@ -172,18 +213,21 @@ export default function GameScreen() {
 }
 
 function RoundSummaryCard({
-  round, roundNumber, players,
+  round, roundNumber, players, onEdit,
 }: {
   round: Round;
   roundNumber: number;
   players: { id: string; name: string }[];
+  onEdit: () => void;
 }) {
+  const { colors } = useTheme();
+  const styles = useThemedStyles(makeStyles);
   const nameOf = (id: string) => players.find((p) => p.id === id)?.name ?? id;
   const declarerScore = round.scores.find((s) => s.playerId === round.declarerId);
-  const declarerWon = declarerScore?.roundScore === 0;
+  const declarerWon = round.declarerWon ?? declarerScore?.roundScore === 0;
 
   return (
-    <View style={styles.roundCard}>
+    <Pressable style={styles.roundCard} onPress={onEdit}>
       <View style={styles.roundCardHeader}>
         <Text style={styles.roundCardTitle}>Round {roundNumber}</Text>
         <Text style={styles.roundCardDeclarer}>
@@ -196,20 +240,24 @@ function RoundSummaryCard({
           <View style={styles.roundScoreRight}>
             <Text style={[
               styles.roundScoreDelta,
-              s.roundScore === 0 && styles.scoreGreen,
+              s.roundScore <= 0 && styles.scoreGreen,
               s.roundScore > 20 && styles.scoreRed,
             ]}>
-              +{s.roundScore}
+              {signed(s.roundScore)}
             </Text>
             <Text style={styles.roundScoreTotal}>{s.cumulativeScore}</Text>
           </View>
         </View>
       ))}
-    </View>
+      <View style={styles.editHint}>
+        <Ionicons name="pencil" size={11} color={colors.textMuted} />
+        <Text style={styles.editHintText}>Tap to edit scores</Text>
+      </View>
+    </Pressable>
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: ThemeColors) => StyleSheet.create({
   headerActions: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   deleteBtn: {
     backgroundColor: colors.danger,
@@ -265,13 +313,33 @@ const styles = StyleSheet.create({
   },
   scorePillLeader: { backgroundColor: colors.primary },
   scoreText: { fontSize: 15, fontFamily: fonts.bold, color: colors.textSecondary },
-  scoreTextLeader: { color: '#fff' },
-  roundsToggle: {
+  scoreTextLeader: { color: colors.onAccent },
+  roundsBar: { flexDirection: 'row', gap: spacing.sm, marginBottom: spacing.sm },
+  chartToggle: {
     padding: spacing.md,
     alignItems: 'center',
     backgroundColor: colors.surface,
     borderRadius: radius.md,
     marginBottom: spacing.sm,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  chartToggleText: { fontSize: 14, fontFamily: fonts.semiBold, color: colors.textSecondary },
+  roundsToggle: {
+    padding: spacing.md,
+    alignItems: 'center',
+    backgroundColor: colors.surface,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  roundsToggleGrow: { flex: 1 },
+  undoBtn: {
+    width: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.surface,
+    borderRadius: radius.md,
     borderWidth: 1,
     borderColor: colors.border,
   },
@@ -292,6 +360,13 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
   },
+  editHint: {
+    flexDirection: 'row', alignItems: 'center', gap: 4,
+    marginTop: spacing.sm, paddingTop: spacing.sm,
+    borderTopWidth: 1, borderTopColor: colors.border,
+  },
+  editHintText: { fontSize: 11, fontFamily: fonts.semiBold, color: colors.textMuted },
+  roundCardHeaderRight: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   roundCardTitle: { fontSize: 13, fontFamily: fonts.bold, color: colors.textMuted, textTransform: 'uppercase', letterSpacing: 0.8 },
   roundCardDeclarer: { fontSize: 13, fontFamily: fonts.regular, color: colors.textMuted },
   roundScoreRow: {

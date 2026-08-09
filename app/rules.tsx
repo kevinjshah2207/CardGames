@@ -2,9 +2,11 @@ import React from 'react';
 import { View, Text, StyleSheet, ScrollView } from 'react-native';
 import { Stack } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { colors, radius, spacing } from '@/lib/theme';
+import { radius, spacing, type ThemeColors } from '@/lib/theme';
+import { useThemedStyles } from '@/lib/use-theme';
 
 export default function RulesScreen() {
+  const styles = useThemedStyles(makeStyles);
   return (
     <>
       <Stack.Screen options={{ title: 'Rules — Declare' }} />
@@ -37,9 +39,12 @@ export default function RulesScreen() {
                 Your total is strictly the lowest (or your total is 0, which always wins).
               </Text>
               <View style={styles.scoringResults}>
-                <ScoreRow label="Declarer" value="0 pts" highlight="green" />
+                <ScoreRow label="Declarer" value="− their hand total" highlight="green" />
                 <ScoreRow label="Everyone else" value="their hand total" />
               </View>
+              <Text style={styles.scoringDesc}>
+                The win bonus is on by default for new games — turn it off at setup and the declarer scores 0 instead.
+              </Text>
             </View>
             <View style={[styles.scoringBox, styles.scoringBoxLose]}>
               <Text style={[styles.scoringTitle, styles.scoringTitleLose]}>Declarer LOSES</Text>
@@ -47,10 +52,11 @@ export default function RulesScreen() {
                 Any other player has a total equal to or lower than yours (exception: if you declared with 0, you cannot lose).
               </Text>
               <View style={styles.scoringResults}>
-                <ScoreRow label="Declarer" value="2 × highest total" highlight="red" />
+                <ScoreRow label="Declarer" value="2 × highest total*" highlight="red" />
                 <ScoreRow label="Lowest non-declarer(s)" value="0 pts" highlight="green" />
                 <ScoreRow label="Everyone else" value="their hand total" />
               </View>
+              <Text style={styles.scoringDesc}>*The 2× penalty is adjustable at game setup.</Text>
             </View>
           </Section>
 
@@ -72,6 +78,7 @@ export default function RulesScreen() {
 }
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
+  const styles = useThemedStyles(makeStyles);
   return (
     <View style={styles.section}>
       <Text style={styles.sectionTitle}>{title}</Text>
@@ -81,10 +88,12 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 }
 
 function RuleText({ children }: { children: React.ReactNode }) {
+  const styles = useThemedStyles(makeStyles);
   return <Text style={styles.ruleText}>{children}</Text>;
 }
 
 function RuleItem({ number, text }: { number: number; text: string }) {
+  const styles = useThemedStyles(makeStyles);
   return (
     <View style={styles.ruleItem}>
       <View style={styles.ruleNumber}>
@@ -96,6 +105,7 @@ function RuleItem({ number, text }: { number: number; text: string }) {
 }
 
 function CardValueTable() {
+  const styles = useThemedStyles(makeStyles);
   const rows = [
     { card: 'Jack (J)', value: '0', note: 'Best card to have' },
     { card: 'Ace (A)', value: '1', note: '' },
@@ -117,6 +127,7 @@ function CardValueTable() {
 }
 
 function ScoreRow({ label, value, highlight }: { label: string; value: string; highlight?: 'green' | 'red' }) {
+  const styles = useThemedStyles(makeStyles);
   return (
     <View style={styles.scoreRow}>
       <Text style={styles.scoreLabel}>{label}</Text>
@@ -131,7 +142,7 @@ function ScoreRow({ label, value, highlight }: { label: string; value: string; h
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: ThemeColors) => StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.bg },
   container: { padding: spacing.md, paddingBottom: 40 },
   section: { marginBottom: spacing.lg },
@@ -151,7 +162,7 @@ const styles = StyleSheet.create({
     alignItems: 'center', justifyContent: 'center',
     marginTop: 1,
   },
-  ruleNumberText: { fontSize: 12, fontWeight: '800', color: '#fff' },
+  ruleNumberText: { fontSize: 12, fontWeight: '800', color: colors.onAccent },
   ruleItemText: { flex: 1, fontSize: 15, color: colors.textSecondary, lineHeight: 22 },
   table: { backgroundColor: colors.surface, borderRadius: radius.md, overflow: 'hidden' },
   tableRow: { flexDirection: 'row', padding: spacing.md, alignItems: 'center' },

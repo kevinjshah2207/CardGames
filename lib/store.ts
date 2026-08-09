@@ -1,19 +1,23 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { Game, Player, Round } from './types';
-import { computeRoundScores, getCumulatives } from './scoring';
+import { Game, Player, Round, RoundEntry } from './types';
+import { computeRoundScores, getCumulatives, isDeclarerWin, recomputeRounds } from './scoring';
+import { reorderSeats } from './dealer';
 
 interface GameStore {
   games: Game[];
-  createGame: (playerNames: string[], lossMultiplier?: number) => string;
-  addRound: (gameId: string, declarerId: string, entries: { playerId: string; handTotal: number }[]) => void;
+  createGame: (playerNames: string[], lossMultiplier?: number, declareWinBonus?: boolean) => string;
+  addRound: (gameId: string, declarerId: string, entries: RoundEntry[]) => void;
+  updateRound: (gameId: string, roundId: string, declarerId: string, entries: RoundEntry[]) => void;
+  deleteRound: (gameId: string, roundId: string) => void;
   completeGame: (gameId: string) => void;
   deleteGame: (gameId: string) => void;
   getGame: (gameId: string) => Game | undefined;
   renamePlayer: (gameId: string, playerId: string, name: string) => void;
   addPlayer: (gameId: string, name: string, startingScore?: number) => void;
   removePlayer: (gameId: string, playerId: string) => void;
+  movePlayer: (gameId: string, playerId: string, direction: 'up' | 'down') => void;
 }
 
 function uuid(): string {
@@ -25,10 +29,13 @@ export const useGameStore = create<GameStore>()(
     (set, get) => ({
       games: [],
 
-      createGame: (playerNames, lossMultiplier) => {
+      createGame: (playerNames, lossMultiplier, declareWinBonus) => {
         const id = uuid();
         const players: Player[] = playerNames.map((name) => ({ id: uuid(), name: name.trim() }));
-        const game: Game = { id, players, rounds: [], status: 'active', createdAt: Date.now(), lossMultiplier };
+        const game: Game = {
+          id, players, rounds: [], status: 'active', createdAt: Date.now(),
+          lossMultiplier, declareWinBonus: declareWinBonus ?? true,
+        };
         set((s) => ({ games: [game, ...s.games] }));
         return id;
       },
@@ -39,10 +46,36 @@ export const useGameStore = create<GameStore>()(
             if (g.id !== gameId) return g;
             const prevCumulatives = getCumulatives(g.rounds, g.players);
             const scores = computeRoundScores({
-              entries, declarerId, previousCumulatives: prevCumulatives, lossMultiplier: g.lossMultiplier,
+              entries, declarerId, previousCumulatives: prevCumulatives,
+              lossMultiplier: g.lossMultiplier, declareWinBonus: g.declareWinBonus,
             });
-            const round: Round = { id: uuid(), declarerId, entries, scores };
+            const round: Round = {
+              id: uuid(), declarerId, entries, scores,
+              declarerWon: isDeclarerWin(entries, declarerId),
+            };
             return { ...g, rounds: [...g.rounds, round] };
+          }),
+        }));
+      },
+
+      updateRound: (gameId, roundId, declarerId, entries) => {
+        set((s) => ({
+          games: s.games.map((g) => {
+            if (g.id !== gameId) return g;
+            const rounds = g.rounds.map((r) =>
+              r.id === roundId ? { ...r, declarerId, entries } : r
+            );
+            return { ...g, rounds: recomputeRounds(rounds, g.players, g) };
+          }),
+        }));
+      },
+
+      deleteRound: (gameId, roundId) => {
+        set((s) => ({
+          games: s.games.map((g) => {
+            if (g.id !== gameId) return g;
+            const rounds = g.rounds.filter((r) => r.id !== roundId);
+            return { ...g, rounds: recomputeRounds(rounds, g.players, g) };
           }),
         }));
       },
@@ -81,6 +114,14 @@ export const useGameStore = create<GameStore>()(
         }));
       },
 
+      movePlayer: (gameId, playerId, direction) => {
+        set((s) => ({
+          games: s.games.map((g) =>
+            g.id !== gameId ? g : { ...g, players: reorderSeats(g.players, playerId, direction) }
+          ),
+        }));
+      },
+
       completeGame: (gameId) => {
         set((s) => ({
           games: s.games.map((g) =>
@@ -98,6 +139,17 @@ export const useGameStore = create<GameStore>()(
     {
       name: 'declare-games',
       storage: createJSONStorage(() => AsyncStorage),
+      version: 1,
+      migrate: (persisted: any) => ({
+        ...persisted,
+        games: (persisted?.games ?? []).map((g: Game) => ({
+          ...g,
+          rounds: g.rounds.map((r) => ({
+            ...r,
+            declarerWon: isDeclarerWin(r.entries, r.declarerId),
+          })),
+        })),
+      }),
     }
   )
 );

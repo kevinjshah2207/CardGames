@@ -2,16 +2,30 @@ import React from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Pressable } from 'react-native';
 import { useRouter, Stack } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { colors, radius, spacing } from '@/lib/theme';
+import { Ionicons } from '@expo/vector-icons';
+import * as Haptics from 'expo-haptics';
+import { radius, spacing, type ThemeColors } from '@/lib/theme';
+import { useTheme, useThemedStyles } from '@/lib/use-theme';
+import { confirmAction } from '@/lib/confirm';
 import { useGameStore } from '@/lib/store';
 import { getLeaderboard } from '@/lib/scoring';
 
 export default function DeclareHub() {
+  const { colors } = useTheme();
+  const styles = useThemedStyles(makeStyles);
   const router = useRouter();
   const games = useGameStore((s) => s.games);
+  const deleteGame = useGameStore((s) => s.deleteGame);
 
   const activeGames = games.filter((g) => g.status === 'active');
   const completedGames = games.filter((g) => g.status === 'completed');
+
+  const handleDelete = (gameId: string, label: string) => {
+    confirmAction(`Delete ${label}?`, 'This cannot be undone.', 'Delete', () => {
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+      deleteGame(gameId);
+    }, true);
+  };
 
   return (
     <>
@@ -70,6 +84,13 @@ export default function DeclareHub() {
                     <View style={styles.activePill}>
                       <Text style={styles.activePillText}>Active</Text>
                     </View>
+                    <Pressable
+                      style={styles.deleteBtn}
+                      hitSlop={6}
+                      onPress={() => handleDelete(game.id, game.players.map((p) => p.name).join(', '))}
+                    >
+                      <Ionicons name="trash-outline" size={16} color={colors.textMuted} />
+                    </Pressable>
                   </TouchableOpacity>
                 );
               })}
@@ -100,6 +121,13 @@ export default function DeclareHub() {
                     <Text style={styles.gameCardDate}>
                       {new Date(game.createdAt).toLocaleDateString()}
                     </Text>
+                    <Pressable
+                      style={styles.deleteBtn}
+                      hitSlop={6}
+                      onPress={() => handleDelete(game.id, game.players.map((p) => p.name).join(', '))}
+                    >
+                      <Ionicons name="trash-outline" size={16} color={colors.textMuted} />
+                    </Pressable>
                   </TouchableOpacity>
                 );
               })}
@@ -119,7 +147,7 @@ export default function DeclareHub() {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: ThemeColors) => StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.bg },
   scroll: { flex: 1 },
   container: { padding: spacing.md, paddingBottom: 40 },
@@ -133,8 +161,8 @@ const styles = StyleSheet.create({
     gap: 10,
     marginBottom: spacing.md,
   },
-  newGameIcon: { fontSize: 22, color: colors.textPrimary, fontWeight: '300' },
-  newGameLabel: { fontSize: 18, fontWeight: '700', color: colors.textPrimary },
+  newGameIcon: { fontSize: 22, color: colors.onAccent, fontWeight: '300' },
+  newGameLabel: { fontSize: 18, fontWeight: '700', color: colors.onAccent },
   quickLinks: { flexDirection: 'row', gap: spacing.sm, marginBottom: spacing.lg },
   quickLink: {
     flex: 1,
@@ -167,6 +195,7 @@ const styles = StyleSheet.create({
   gameCardLeft: { flex: 1, marginRight: spacing.sm },
   gameCardTitle: { fontSize: 15, fontWeight: '600', color: colors.textPrimary, marginBottom: 2 },
   gameCardMeta: { fontSize: 13, color: colors.textSecondary },
+  deleteBtn: { paddingLeft: spacing.sm, paddingVertical: 4 },
   gameCardDate: { fontSize: 12, color: colors.textMuted },
   activePill: {
     backgroundColor: colors.success + '22',

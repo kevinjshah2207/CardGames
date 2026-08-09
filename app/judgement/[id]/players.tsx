@@ -6,18 +6,22 @@ import {
 import { useRouter, useLocalSearchParams, Stack } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
-import { colors, radius, spacing } from '@/lib/theme';
+import { radius, spacing, type ThemeColors } from '@/lib/theme';
+import { useTheme, useThemedStyles } from '@/lib/use-theme';
 import { confirmAction } from '@/lib/confirm';
 import { useJudgementStore } from '@/lib/judgement-store';
 import { Button } from '@/components/Button';
 
 export default function EditPlayersScreen() {
+  const { colors } = useTheme();
+  const styles = useThemedStyles(makeStyles);
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const session = useJudgementStore((s) => s.getSession(id));
   const renamePlayer = useJudgementStore((s) => s.renamePlayer);
   const addPlayer = useJudgementStore((s) => s.addPlayer);
   const removePlayer = useJudgementStore((s) => s.removePlayer);
+  const movePlayer = useJudgementStore((s) => s.movePlayer);
 
   const [names, setNames] = useState<Record<string, string>>({});
   const [newName, setNewName] = useState('');
@@ -58,6 +62,11 @@ export default function EditPlayersScreen() {
     );
   };
 
+  const handleMove = (playerId: string, direction: 'up' | 'down') => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    movePlayer(session.id, playerId, direction);
+  };
+
   const handleAdd = () => {
     const trimmed = newName.trim();
     if (!trimmed) return;
@@ -83,8 +92,27 @@ export default function EditPlayersScreen() {
         >
           <ScrollView style={styles.scroll} contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
             <Text style={styles.sectionLabel}>Players</Text>
-            {activePlayers.map((p) => (
+            <Text style={styles.orderHint}>Order sets the seating, so it drives the deal rotation and bidding order.</Text>
+            {activePlayers.map((p, i) => (
               <View key={p.id} style={styles.playerRow}>
+                <View style={styles.orderBtns}>
+                  <TouchableOpacity
+                    onPress={() => handleMove(p.id, 'up')}
+                    disabled={i === 0}
+                    style={[styles.orderBtn, i === 0 && styles.orderBtnDisabled]}
+                    activeOpacity={0.7}
+                  >
+                    <Text style={styles.orderIcon}>▲</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    onPress={() => handleMove(p.id, 'down')}
+                    disabled={i === activePlayers.length - 1}
+                    style={[styles.orderBtn, i === activePlayers.length - 1 && styles.orderBtnDisabled]}
+                    activeOpacity={0.7}
+                  >
+                    <Text style={styles.orderIcon}>▼</Text>
+                  </TouchableOpacity>
+                </View>
                 <TextInput
                   style={styles.input}
                   value={nameFor(p.id, p.name)}
@@ -155,7 +183,7 @@ export default function EditPlayersScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: ThemeColors) => StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.bg },
   flex: { flex: 1 },
   scroll: { flex: 1 },
@@ -166,6 +194,15 @@ const styles = StyleSheet.create({
     fontSize: 13, fontWeight: '700', color: colors.textMuted,
     textTransform: 'uppercase', letterSpacing: 1, marginBottom: spacing.sm,
   },
+  orderHint: { fontSize: 12, color: colors.textMuted, marginBottom: spacing.sm, marginTop: -4 },
+  orderBtns: { gap: 2 },
+  orderBtn: {
+    width: 30, height: 20, borderRadius: 6,
+    backgroundColor: colors.surfaceAlt,
+    alignItems: 'center', justifyContent: 'center',
+  },
+  orderBtnDisabled: { opacity: 0.25 },
+  orderIcon: { fontSize: 9, color: colors.textSecondary },
   playerRow: { flexDirection: 'row', alignItems: 'center', marginBottom: spacing.sm, gap: spacing.sm },
   input: {
     flex: 1,

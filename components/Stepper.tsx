@@ -4,7 +4,8 @@ import Animated, {
   useSharedValue, useAnimatedStyle, withSpring, withSequence,
 } from 'react-native-reanimated';
 import * as Haptics from 'expo-haptics';
-import { colors, radius, fonts } from '@/lib/theme';
+import { radius, fonts, type ThemeColors } from '@/lib/theme';
+import { useThemedStyles } from '@/lib/use-theme';
 
 interface Props {
   value: number;
@@ -15,6 +16,7 @@ interface Props {
 }
 
 export function Stepper({ value, min = 0, max, onChange, forbidden }: Props) {
+  const styles = useThemedStyles(makeStyles);
   const scale = useSharedValue(1);
 
   const animStyle = useAnimatedStyle(() => ({
@@ -73,7 +75,7 @@ export function Stepper({ value, min = 0, max, onChange, forbidden }: Props) {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: ThemeColors) => StyleSheet.create({
   row: {
     flexDirection: 'row',
     alignItems: 'center',

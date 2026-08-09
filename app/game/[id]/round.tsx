@@ -1,24 +1,37 @@
 import React, { useState, useMemo } from 'react';
 import {
   View, Text, StyleSheet, ScrollView, TextInput,
-  TouchableOpacity, KeyboardAvoidingView, Platform, Alert
+  TouchableOpacity, KeyboardAvoidingView, Platform, Pressable
 } from 'react-native';
 import { useRouter, useLocalSearchParams, Stack } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
-import { colors, radius, spacing } from '@/lib/theme';
+import { Ionicons } from '@expo/vector-icons';
+import { radius, spacing, type ThemeColors } from '@/lib/theme';
+import { useTheme, useThemedStyles } from '@/lib/use-theme';
+import { confirmAction } from '@/lib/confirm';
 import { useGameStore } from '@/lib/store';
-import { computeRoundScores, getCumulatives } from '@/lib/scoring';
+import { computeRoundScores, getCumulatives, isDeclarerWin, signed } from '@/lib/scoring';
 import { Button } from '@/components/Button';
 
 export default function RoundScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { colors } = useTheme();
+  const styles = useThemedStyles(makeStyles);
+  const { id, roundId } = useLocalSearchParams<{ id: string; roundId?: string }>();
   const router = useRouter();
   const game = useGameStore((s) => s.getGame(id));
   const addRound = useGameStore((s) => s.addRound);
+  const updateRound = useGameStore((s) => s.updateRound);
+  const deleteRound = useGameStore((s) => s.deleteRound);
 
-  const [declarerId, setDeclarerId] = useState<string | null>(null);
-  const [totals, setTotals] = useState<Record<string, string>>({});
+  const editingRound = roundId ? game?.rounds.find((r) => r.id === roundId) : undefined;
+
+  const [declarerId, setDeclarerId] = useState<string | null>(editingRound?.declarerId ?? null);
+  const [totals, setTotals] = useState<Record<string, string>>(() =>
+    editingRound
+      ? Object.fromEntries(editingRound.entries.map((e) => [e.playerId, String(e.handTotal)]))
+      : {}
+  );
 
   if (!game) {
     return (
@@ -28,7 +41,15 @@ export default function RoundScreen() {
     );
   }
 
-  const activePlayers = game.players.filter((p) => p.active !== false);
+  const roundIndex = editingRound ? game.rounds.findIndex((r) => r.id === editingRound.id) : -1;
+
+  // Editing keeps the exact roster the round was played with, even if players
+  // have since left or joined.
+  const activePlayers = editingRound
+    ? editingRound.entries
+        .map((e) => game.players.find((p) => p.id === e.playerId))
+        .filter((p): p is NonNullable<typeof p> => !!p)
+    : game.players.filter((p) => p.active !== false);
 
   const setTotal = (playerId: string, val: string) => {
     setTotals((t) => ({ ...t, [playerId]: val.replace(/[^0-9]/g, '') }));
@@ -39,22 +60,27 @@ export default function RoundScreen() {
     (p) => totals[p.id] !== undefined && totals[p.id] !== ''
   );
 
+  const entries = useMemo(() => {
+    if (!allFilled) return null;
+    return activePlayers.map((p) => ({
+      playerId: p.id,
+      handTotal: parseInt(totals[p.id], 10),
+    }));
+  }, [activePlayers, totals, allFilled]);
+
   const preview = useMemo(() => {
-    if (!declarerId || !allFilled) return null;
+    if (!declarerId || !entries) return null;
     try {
-      const entries = activePlayers.map((p) => ({
-        playerId: p.id,
-        handTotal: parseInt(totals[p.id], 10),
-      }));
-      const prevCumulatives = getCumulatives(game.rounds, activePlayers);
-      const scores = computeRoundScores({
-        entries, declarerId, previousCumulatives: prevCumulatives, lossMultiplier: game.lossMultiplier,
+      const priorRounds = roundIndex >= 0 ? game.rounds.slice(0, roundIndex) : game.rounds;
+      const prevCumulatives = getCumulatives(priorRounds, activePlayers);
+      return computeRoundScores({
+        entries, declarerId, previousCumulatives: prevCumulatives,
+        lossMultiplier: game.lossMultiplier, declareWinBonus: game.declareWinBonus,
       });
-      return scores;
     } catch {
       return null;
     }
-  }, [declarerId, totals, allFilled, game]);
+  }, [declarerId, entries, game, roundIndex]);
 
   const previewMap = useMemo(() => {
     if (!preview) return {};
@@ -62,26 +88,47 @@ export default function RoundScreen() {
   }, [preview]);
 
   const declarerPreview = declarerId ? previewMap[declarerId] : null;
-  const declarerWon = declarerPreview
-    ? declarerPreview.roundScore === 0
-    : null;
+  const declarerWon = declarerId && entries ? isDeclarerWin(entries, declarerId) : null;
 
   const canConfirm = !!declarerId && allFilled;
 
   const handleConfirm = () => {
-    if (!declarerId || !allFilled) return;
-    const entries = activePlayers.map((p) => ({
-      playerId: p.id,
-      handTotal: parseInt(totals[p.id], 10),
-    }));
+    if (!declarerId || !entries) return;
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    addRound(game.id, declarerId, entries);
+    if (editingRound) updateRound(game.id, editingRound.id, declarerId, entries);
+    else addRound(game.id, declarerId, entries);
     router.back();
+  };
+
+  const handleDelete = () => {
+    if (!editingRound) return;
+    confirmAction(
+      `Delete Round ${roundIndex + 1}?`,
+      'Later rounds will be renumbered and every total recalculated.',
+      'Delete',
+      () => {
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+        deleteRound(game.id, editingRound.id);
+        router.back();
+      },
+      true
+    );
   };
 
   return (
     <>
-      <Stack.Screen options={{ title: 'Enter Round' }} />
+      <Stack.Screen
+        options={{
+          title: editingRound ? `Edit Round ${roundIndex + 1}` : 'Enter Round',
+          headerRight: editingRound
+            ? () => (
+                <Pressable onPress={handleDelete} hitSlop={8}>
+                  <Ionicons name="trash-outline" size={22} color={colors.danger} />
+                </Pressable>
+              )
+            : undefined,
+        }}
+      />
       <SafeAreaView style={styles.safe} edges={['bottom']}>
         <KeyboardAvoidingView
           style={styles.flex}
@@ -138,10 +185,10 @@ export default function RoundScreen() {
                       <View style={styles.previewPill}>
                         <Text style={[
                           styles.previewDelta,
-                          ps.roundScore === 0 ? styles.green : undefined,
+                          ps.roundScore <= 0 ? styles.green : undefined,
                           isDeclarer && !declarerWon ? styles.red : undefined,
                         ]}>
-                          +{ps.roundScore} → {ps.cumulativeScore}
+                          {signed(ps.roundScore)} → {ps.cumulativeScore}
                         </Text>
                       </View>
                     )}
@@ -167,7 +214,11 @@ export default function RoundScreen() {
               <View style={[styles.resultBanner, declarerWon ? styles.resultWin : styles.resultLose]}>
                 <Text style={[styles.resultText, declarerWon ? styles.resultWinText : styles.resultLoseText]}>
                   {declarerWon
-                    ? `✅ ${game.players.find((p) => p.id === declarerId)?.name} wins the declare!`
+                    ? `✅ ${game.players.find((p) => p.id === declarerId)?.name} wins the declare!${
+                        declarerPreview && declarerPreview.roundScore < 0
+                          ? ` Bonus: ${declarerPreview.roundScore} pts`
+                          : ''
+                      }`
                     : `❌ ${game.players.find((p) => p.id === declarerId)?.name} loses the declare — penalty: ${declarerPreview?.roundScore} pts`}
                 </Text>
               </View>
@@ -176,7 +227,7 @@ export default function RoundScreen() {
 
           <View style={styles.footer}>
             <Button
-              label="Confirm Round"
+              label={editingRound ? 'Save Changes' : 'Confirm Round'}
               onPress={handleConfirm}
               disabled={!canConfirm}
               style={styles.confirmBtn}
@@ -188,7 +239,7 @@ export default function RoundScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: ThemeColors) => StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.bg },
   flex: { flex: 1 },
   scroll: { flex: 1 },
@@ -213,7 +264,7 @@ const styles = StyleSheet.create({
   },
   declarerChipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
   declarerChipText: { fontSize: 15, fontWeight: '600', color: colors.textSecondary },
-  declarerChipTextActive: { color: '#fff' },
+  declarerChipTextActive: { color: colors.onAccent },
   entryRow: {
     flexDirection: 'row',
     alignItems: 'center',

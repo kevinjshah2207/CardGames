@@ -1,20 +1,24 @@
 import React, { useState, useRef } from 'react';
 import {
   View, Text, StyleSheet, ScrollView, TextInput,
-  TouchableOpacity, KeyboardAvoidingView, Platform, Alert
+  TouchableOpacity, KeyboardAvoidingView, Platform, Alert, Switch
 } from 'react-native';
 import { useRouter, Stack } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
-import { colors, radius, spacing } from '@/lib/theme';
+import { radius, spacing, type ThemeColors } from '@/lib/theme';
+import { useTheme, useThemedStyles } from '@/lib/use-theme';
 import { useGameStore } from '@/lib/store';
 import { Button } from '@/components/Button';
 
 export default function NewGameScreen() {
+  const { colors } = useTheme();
+  const styles = useThemedStyles(makeStyles);
   const router = useRouter();
   const createGame = useGameStore((s) => s.createGame);
   const [players, setPlayers] = useState<string[]>(['', '']);
   const [multiplierRaw, setMultiplierRaw] = useState('2');
+  const [winBonus, setWinBonus] = useState(true);
   const inputRefs = useRef<(TextInput | null)[]>([]);
 
   const addPlayer = () => {
@@ -42,7 +46,7 @@ export default function NewGameScreen() {
       Alert.alert('Need players', 'Add at least 2 player names to start.');
       return;
     }
-    const id = createGame(filledPlayers, multiplier);
+    const id = createGame(filledPlayers, multiplier, winBonus);
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     router.replace(`/game/${id}`);
   };
@@ -119,6 +123,26 @@ export default function NewGameScreen() {
                   />
                   <Text style={styles.multiplierSuffix}>× highest hand</Text>
                 </View>
+
+                <View style={styles.settingsDivider} />
+
+                <View style={styles.toggleRow}>
+                  <View style={styles.toggleText}>
+                    <Text style={styles.settingsLabel}>Declarer win bonus</Text>
+                    <Text style={styles.settingsHintTight}>
+                      A winning declarer scores minus their hand total instead of 0.
+                    </Text>
+                  </View>
+                  <Switch
+                    value={winBonus}
+                    onValueChange={(v) => {
+                      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                      setWinBonus(v);
+                    }}
+                    trackColor={{ false: colors.border, true: colors.primary }}
+                    thumbColor={colors.onAccent}
+                  />
+                </View>
               </View>
             )}
           </ScrollView>
@@ -137,7 +161,7 @@ export default function NewGameScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: ThemeColors) => StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.bg },
   flex: { flex: 1 },
   scroll: { flex: 1 },
@@ -222,6 +246,14 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
   },
   multiplierSuffix: { fontSize: 14, color: colors.textSecondary, fontWeight: '600' },
+  settingsDivider: {
+    height: 1,
+    backgroundColor: colors.border,
+    marginVertical: spacing.md,
+  },
+  toggleRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  toggleText: { flex: 1 },
+  settingsHintTight: { fontSize: 13, color: colors.textMuted },
   footer: { padding: spacing.md, paddingBottom: spacing.lg },
   startBtn: { width: '100%' },
 });

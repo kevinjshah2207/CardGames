@@ -4,18 +4,22 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { JudgementSession, JudgementPlayer, JudgementBid, JudgementHands, JudgementGame } from './judgement-types';
 import {
   getGameSequence, getTrumpForGame, getDealerIndex,
-  computeJudgementScores, getJudgementCumulatives,
+  computeJudgementScores, getJudgementCumulatives, recomputeJudgementGames,
 } from './judgement-scoring';
+import { getDealerId, reorderSeats } from './dealer';
 
 interface JudgementStore {
   sessions: JudgementSession[];
   createSession: (playerNames: string[], firstDealerIndex: number, startFromMax: boolean, exactBidBonus?: number) => string;
   addGame: (sessionId: string, bids: JudgementBid[], handsWon: JudgementHands[]) => void;
+  updateGame: (sessionId: string, gameIndex: number, bids: JudgementBid[], handsWon: JudgementHands[]) => void;
+  deleteLastGame: (sessionId: string) => void;
   deleteSession: (sessionId: string) => void;
   getSession: (sessionId: string) => JudgementSession | undefined;
   renamePlayer: (sessionId: string, playerId: string, name: string) => void;
   addPlayer: (sessionId: string, name: string, startingScore?: number) => void;
   removePlayer: (sessionId: string, playerId: string) => void;
+  movePlayer: (sessionId: string, playerId: string, direction: 'up' | 'down') => void;
 }
 
 function uuid(): string {
@@ -40,6 +44,7 @@ export const useJudgementStore = create<JudgementStore>()(
           startFromMax,
           maxCards,
           firstDealerIndex,
+          firstDealerId: players[firstDealerIndex]?.id,
           games: [],
           status: 'active',
           createdAt: Date.now(),
@@ -58,9 +63,10 @@ export const useJudgementStore = create<JudgementStore>()(
             const cardCount = sequence[gameIndex];
             const trumpSuit = getTrumpForGame(gameIndex);
             const dealerIndex = getDealerIndex(session.firstDealerIndex, gameIndex, session.players.length);
+            const dealerId = getDealerId(session.players, session.firstDealerId, session.firstDealerIndex, gameIndex);
             const prevCumulatives = getJudgementCumulatives(session.games, session.players);
             const scores = computeJudgementScores(bids, handsWon, prevCumulatives, session.exactBidBonus);
-            const game: JudgementGame = { gameIndex, cardCount, trumpSuit, dealerIndex, bids, handsWon, scores };
+            const game: JudgementGame = { gameIndex, cardCount, trumpSuit, dealerIndex, dealerId, bids, handsWon, scores };
             const newGames = [...session.games, game];
             const done = newGames.length >= sequence.length;
             return {
@@ -69,6 +75,33 @@ export const useJudgementStore = create<JudgementStore>()(
               status: done ? 'completed' : 'active',
               ...(done ? { completedAt: Date.now() } : {}),
             };
+          }),
+        }));
+      },
+
+      updateGame: (sessionId, gameIndex, bids, handsWon) => {
+        set(s => ({
+          sessions: s.sessions.map(session => {
+            if (session.id !== sessionId) return session;
+            const games = session.games.map(g =>
+              g.gameIndex === gameIndex ? { ...g, bids, handsWon } : g
+            );
+            return {
+              ...session,
+              games: recomputeJudgementGames(games, session.players, session.exactBidBonus),
+            };
+          }),
+        }));
+      },
+
+      deleteLastGame: (sessionId) => {
+        set(s => ({
+          sessions: s.sessions.map(session => {
+            if (session.id !== sessionId || session.games.length === 0) return session;
+            const games = recomputeJudgementGames(
+              session.games.slice(0, -1), session.players, session.exactBidBonus
+            );
+            return { ...session, games, status: 'active', completedAt: undefined };
           }),
         }));
       },
@@ -112,10 +145,32 @@ export const useJudgementStore = create<JudgementStore>()(
           ),
         }));
       },
+
+      movePlayer: (sessionId, playerId, direction) => {
+        set(s => ({
+          sessions: s.sessions.map(session =>
+            session.id !== sessionId
+              ? session
+              : { ...session, players: reorderSeats(session.players, playerId, direction) }
+          ),
+        }));
+      },
     }),
     {
       name: 'judgement-sessions',
       storage: createJSONStorage(() => AsyncStorage),
+      version: 1,
+      migrate: (persisted: any) => ({
+        ...persisted,
+        sessions: (persisted?.sessions ?? []).map((session: JudgementSession) => ({
+          ...session,
+          firstDealerId: session.players[session.firstDealerIndex]?.id,
+          games: session.games.map(g => ({
+            ...g,
+            dealerId: session.players[g.dealerIndex]?.id,
+          })),
+        })),
+      }),
     }
   )
 );

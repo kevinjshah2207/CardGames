@@ -1,3 +1,5 @@
+import type { ThemeColors } from './theme';
+
 export type Suit = 'spades' | 'diamonds' | 'clubs' | 'hearts';
 export type Rank = 'A' | 'K' | 'Q' | 'J' | '10' | '9' | '8' | '7' | '6' | '5' | '4' | '3' | '2';
 
@@ -18,12 +20,9 @@ export const SUIT_SYMBOL: Record<Suit, string> = {
   hearts: '♥',
 };
 
-export const SUIT_COLOR: Record<Suit, string> = {
-  spades: '#F0EFF8',
-  diamonds: '#E05A5A',
-  clubs: '#F0EFF8',
-  hearts: '#E05A5A',
-};
+export function getSuitColor(suit: Suit, colors: ThemeColors): string {
+  return suit === 'diamonds' || suit === 'hearts' ? colors.danger : colors.textPrimary;
+}
 
 export interface PartnerCard {
   rank: Rank;
@@ -51,6 +50,7 @@ export interface TOSScore {
 export interface TOSPendingGame {
   gameIndex: number;
   dealerIndex: number;
+  dealerId?: string;
   bidderId: string;
   finalBid: number;
   trumpSuit: Suit;
@@ -67,6 +67,7 @@ export interface TOSSession {
   id: string;
   players: TOSPlayer[];
   firstDealerIndex: number;
+  firstDealerId?: string;
   twoDecks: boolean;
   games: TOSGame[];
   pendingGame?: TOSPendingGame;

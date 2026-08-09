@@ -1,3 +1,5 @@
+import type { ThemeColors } from './theme';
+
 export type TrumpSuit = 'spades' | 'diamonds' | 'clubs' | 'hearts' | 'none';
 
 export const TRUMP_ORDER: TrumpSuit[] = ['spades', 'diamonds', 'clubs', 'hearts', 'none'];
@@ -10,13 +12,11 @@ export const TRUMP_LABEL: Record<TrumpSuit, string> = {
   none: 'No Trump',
 };
 
-export const TRUMP_COLOR: Record<TrumpSuit, string> = {
-  spades: '#F0EFF8',
-  diamonds: '#E05A5A',
-  clubs: '#F0EFF8',
-  hearts: '#E05A5A',
-  none: '#8A89A0',
-};
+export function getTrumpColor(suit: TrumpSuit, colors: ThemeColors): string {
+  if (suit === 'diamonds' || suit === 'hearts') return colors.danger;
+  if (suit === 'none') return colors.textSecondary;
+  return colors.textPrimary;
+}
 
 export interface JudgementPlayer {
   id: string;
@@ -48,6 +48,7 @@ export interface JudgementGame {
   cardCount: number;
   trumpSuit: TrumpSuit;
   dealerIndex: number;
+  dealerId?: string;
   bids: JudgementBid[];
   handsWon: JudgementHands[];
   scores: JudgementScore[];
@@ -59,6 +60,7 @@ export interface JudgementSession {
   startFromMax: boolean;
   maxCards: number;
   firstDealerIndex: number;
+  firstDealerId?: string;
   games: JudgementGame[];
   status: 'active' | 'completed';
   createdAt: number;

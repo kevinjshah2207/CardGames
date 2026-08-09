@@ -4,7 +4,9 @@ import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Animated, { useSharedValue, useAnimatedStyle, withSpring } from 'react-native-reanimated';
 import { LinearGradient } from 'expo-linear-gradient';
-import { colors, radius, spacing, fonts } from '@/lib/theme';
+import { Ionicons } from '@expo/vector-icons';
+import { radius, spacing, fonts, type ThemeColors } from '@/lib/theme';
+import { useTheme, useThemedStyles } from '@/lib/use-theme';
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
@@ -36,6 +38,7 @@ const GAMES = [
 ] as const;
 
 function GameCard({ route, icon, name, desc, gradientStart, gradientEnd }: typeof GAMES[number]) {
+  const styles = useThemedStyles(makeStyles);
   const router = useRouter();
   const scale = useSharedValue(1);
 
@@ -72,9 +75,15 @@ function GameCard({ route, icon, name, desc, gradientStart, gradientEnd }: typeo
 }
 
 export default function HomeScreen() {
+  const { colors } = useTheme();
+  const styles = useThemedStyles(makeStyles);
+  const router = useRouter();
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
       <View style={styles.container}>
+        <Pressable style={styles.settingsBtn} onPress={() => router.push('/settings')} hitSlop={8}>
+          <Ionicons name="settings-outline" size={22} color={colors.textSecondary} />
+        </Pressable>
         <View style={styles.header}>
           <Text style={styles.title}>Card Games</Text>
           <Text style={styles.subtitle}>Score keeper</Text>
@@ -90,9 +99,10 @@ export default function HomeScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: ThemeColors) => StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.bg },
   container: { flex: 1, padding: spacing.md, justifyContent: 'center' },
+  settingsBtn: { position: 'absolute', top: spacing.md, right: spacing.md, padding: spacing.sm, zIndex: 1 },
   header: { alignItems: 'center', marginBottom: 48 },
   title: { fontSize: 42, fontFamily: fonts.extraBold, color: colors.textPrimary, letterSpacing: -1 },
   subtitle: { fontSize: 16, fontFamily: fonts.regular, color: colors.textSecondary, marginTop: 4 },

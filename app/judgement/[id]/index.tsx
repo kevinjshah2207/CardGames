@@ -5,23 +5,31 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { LinearGradient } from 'expo-linear-gradient';
-import { colors, radius, spacing, fonts } from '@/lib/theme';
+import { radius, spacing, fonts, type ThemeColors } from '@/lib/theme';
+import { useTheme, useThemedStyles } from '@/lib/use-theme';
 import { confirmAction } from '@/lib/confirm';
 import { exportText, formatJudgementExport } from '@/lib/export';
 import { useJudgementStore } from '@/lib/judgement-store';
 import {
-  getGameSequence, getTrumpForGame, getDealerIndex, getBidOrder,
+  getGameSequence, getTrumpForGame,
   getJudgementLeaderboard,
 } from '@/lib/judgement-scoring';
-import { TRUMP_LABEL, TRUMP_COLOR, JudgementGame } from '@/lib/judgement-types';
+import { getDealerId, getBidOrderIds } from '@/lib/dealer';
+import { TRUMP_LABEL, getTrumpColor, JudgementGame } from '@/lib/judgement-types';
 import { Button } from '@/components/Button';
+import { ScoreChart } from '@/components/ScoreChart';
+import { buildScoreSeries } from '@/lib/chart';
 
 export default function SessionScreen() {
+  const { colors } = useTheme();
+  const styles = useThemedStyles(makeStyles);
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const session = useJudgementStore((s) => s.getSession(id));
   const deleteSession = useJudgementStore((s) => s.deleteSession);
-  const [showHistory, setShowHistory] = useState(false);
+  const deleteLastGame = useJudgementStore((s) => s.deleteLastGame);
+  const [showHistory, setShowHistory] = useState(true);
+  const [showChart, setShowChart] = useState(false);
 
   if (!session) {
     return (
@@ -36,6 +44,20 @@ export default function SessionScreen() {
       deleteSession(session.id);
       router.replace('/judgement');
     }, true);
+  };
+
+  const handleUndo = () => {
+    if (session.games.length === 0) return;
+    confirmAction(
+      'Undo Last Game',
+      `Game ${session.games.length} will be removed and every total recalculated.`,
+      'Undo',
+      () => {
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+        deleteLastGame(session.id);
+      },
+      true
+    );
   };
 
   const handleExit = () => {
@@ -57,10 +79,12 @@ export default function SessionScreen() {
   const nextGameIndex = gamesDone;
   const nextCardCount = !isComplete ? sequence[nextGameIndex] : null;
   const nextTrump = !isComplete ? getTrumpForGame(nextGameIndex) : null;
-  const nextDealerIndex = !isComplete ? getDealerIndex(session.firstDealerIndex, nextGameIndex, activePlayers.length) : null;
-  const nextDealer = nextDealerIndex !== null ? activePlayers[nextDealerIndex] : null;
-  const nextBidOrder = nextDealerIndex !== null
-    ? getBidOrder(nextDealerIndex, activePlayers.length).map(i => activePlayers[i])
+  const nextDealerId = !isComplete
+    ? getDealerId(session.players, session.firstDealerId, session.firstDealerIndex, nextGameIndex)
+    : undefined;
+  const nextDealer = activePlayers.find(p => p.id === nextDealerId) ?? null;
+  const nextBidOrder = nextDealer
+    ? getBidOrderIds(session.players, nextDealer.id).map(pid => activePlayers.find(p => p.id === pid)!)
     : [];
 
   const leaderboard = getJudgementLeaderboard(session.players, session.games);
@@ -92,7 +116,7 @@ export default function SessionScreen() {
               </Pressable>
               <Pressable onPress={handleDelete} hitSlop={8}>
                 <View style={styles.deleteBtn}>
-                  <Ionicons name="trash-outline" size={18} color="#fff" />
+                  <Ionicons name="trash-outline" size={18} color={colors.onAccent} />
                 </View>
               </Pressable>
             </View>
@@ -139,12 +163,12 @@ export default function SessionScreen() {
           {!isComplete && nextCardCount !== null && nextTrump !== null && nextDealer !== null && (
             <View style={styles.nextGame}>
               <LinearGradient
-                colors={[TRUMP_COLOR[nextTrump] + '18', TRUMP_COLOR[nextTrump] + '06']}
+                colors={[getTrumpColor(nextTrump, colors) + '18', getTrumpColor(nextTrump, colors) + '06']}
                 start={{ x: 0, y: 0 }}
                 end={{ x: 1, y: 1 }}
                 style={StyleSheet.absoluteFill}
               />
-              <View style={[styles.nextGameAccent, { backgroundColor: TRUMP_COLOR[nextTrump] }]} />
+              <View style={[styles.nextGameAccent, { backgroundColor: getTrumpColor(nextTrump, colors) }]} />
               <View style={styles.nextGameContent}>
                 <View style={styles.nextGameHeader}>
                   <Text style={styles.nextGameTitle}>Game {gamesDone + 1} of {totalGames}</Text>
@@ -152,7 +176,7 @@ export default function SessionScreen() {
                 </View>
                 <View style={styles.infoRow}>
                   <InfoChip label="Cards" value={String(nextCardCount)} />
-                  <InfoChip label="Trump" value={TRUMP_LABEL[nextTrump]} valueColor={TRUMP_COLOR[nextTrump]} />
+                  <InfoChip label="Trump" value={TRUMP_LABEL[nextTrump]} valueColor={getTrumpColor(nextTrump, colors)} />
                   <InfoChip label="Dealer" value={nextDealer.name} />
                 </View>
                 <View style={styles.bidOrderRow}>
@@ -167,18 +191,39 @@ export default function SessionScreen() {
             </View>
           )}
 
+          {session.games.length >= 2 && (
+            <>
+              <Pressable style={styles.chartToggle} onPress={() => setShowChart((v) => !v)}>
+                <Text style={styles.chartToggleText}>
+                  {showChart ? '▲' : '▼'}  Score chart
+                </Text>
+              </Pressable>
+              {showChart && <ScoreChart series={buildScoreSeries(session.players, session.games)} />}
+            </>
+          )}
+
           {session.games.length > 0 && (
-            <Pressable style={styles.historyToggle} onPress={() => setShowHistory(v => !v)}>
-              <Text style={styles.historyToggleText}>
-                {showHistory ? '▲' : '▼'}  {session.games.length} Game{session.games.length !== 1 ? 's' : ''} Played
-              </Text>
-            </Pressable>
+            <View style={styles.historyBar}>
+              <Pressable style={[styles.historyToggle, styles.historyToggleGrow]} onPress={() => setShowHistory(v => !v)}>
+                <Text style={styles.historyToggleText}>
+                  {showHistory ? '▲' : '▼'}  {session.games.length} Game{session.games.length !== 1 ? 's' : ''} Played  ·  tap one to edit
+                </Text>
+              </Pressable>
+              <Pressable style={styles.undoBtn} onPress={handleUndo}>
+                <Ionicons name="arrow-undo-outline" size={18} color={colors.textSecondary} />
+              </Pressable>
+            </View>
           )}
 
           {showHistory && (
             <View style={styles.historyList}>
               {session.games.map((game) => (
-                <GameHistoryCard key={game.gameIndex} game={game} players={session.players} />
+                <GameHistoryCard
+                  key={game.gameIndex}
+                  game={game}
+                  players={session.players}
+                  onEdit={() => router.push(`/judgement/${id}/game?editIndex=${game.gameIndex}`)}
+                />
               ))}
             </View>
           )}
@@ -202,6 +247,7 @@ export default function SessionScreen() {
 }
 
 function InfoChip({ label, value, valueColor }: { label: string; value: string; valueColor?: string }) {
+  const chipStyles = useThemedStyles(makeChipStyles);
   return (
     <View style={chipStyles.chip}>
       <Text style={chipStyles.label}>{label}</Text>
@@ -210,7 +256,7 @@ function InfoChip({ label, value, valueColor }: { label: string; value: string; 
   );
 }
 
-const chipStyles = StyleSheet.create({
+const makeChipStyles = (colors: ThemeColors) => StyleSheet.create({
   chip: {
     flex: 1,
     backgroundColor: colors.surfaceAlt,
@@ -224,13 +270,19 @@ const chipStyles = StyleSheet.create({
   value: { fontSize: 13, fontFamily: fonts.bold, color: colors.textPrimary, textAlign: 'center' },
 });
 
-function GameHistoryCard({ game, players }: { game: JudgementGame; players: { id: string; name: string }[] }) {
+function GameHistoryCard({ game, players, onEdit }: {
+  game: JudgementGame;
+  players: { id: string; name: string }[];
+  onEdit: () => void;
+}) {
+  const { colors } = useTheme();
+  const historyStyles = useThemedStyles(makeHistoryStyles);
   const nameOf = (id: string) => players.find(p => p.id === id)?.name ?? id;
   return (
-    <View style={historyStyles.card}>
+    <Pressable style={historyStyles.card} onPress={onEdit}>
       <View style={historyStyles.header}>
         <Text style={historyStyles.title}>Game {game.gameIndex + 1}  ·  {game.cardCount} cards</Text>
-        <Text style={[historyStyles.trump, { color: TRUMP_COLOR[game.trumpSuit] }]}>
+        <Text style={[historyStyles.trump, { color: getTrumpColor(game.trumpSuit, colors) }]}>
           {TRUMP_LABEL[game.trumpSuit]}
         </Text>
       </View>
@@ -248,11 +300,15 @@ function GameHistoryCard({ game, players }: { game: JudgementGame; players: { id
           </View>
         );
       })}
-    </View>
+      <View style={historyStyles.editHint}>
+        <Ionicons name="pencil" size={11} color={colors.textMuted} />
+        <Text style={historyStyles.editHintText}>Tap to edit hands won</Text>
+      </View>
+    </Pressable>
   );
 }
 
-const historyStyles = StyleSheet.create({
+const makeHistoryStyles = (colors: ThemeColors) => StyleSheet.create({
   card: {
     backgroundColor: colors.surface,
     borderRadius: radius.md,
@@ -269,6 +325,13 @@ const historyStyles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
   },
+  editHint: {
+    flexDirection: 'row', alignItems: 'center', gap: 4,
+    marginTop: spacing.sm, paddingTop: spacing.sm,
+    borderTopWidth: 1, borderTopColor: colors.border,
+  },
+  editHintText: { fontSize: 11, fontFamily: fonts.semiBold, color: colors.textMuted },
+  headerRight: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   title: { fontSize: 13, fontFamily: fonts.bold, color: colors.textSecondary },
   trump: { fontSize: 13, fontFamily: fonts.semiBold },
   row: { flexDirection: 'row', alignItems: 'center', paddingVertical: 4, gap: 4 },
@@ -281,7 +344,7 @@ const historyStyles = StyleSheet.create({
   cumulative: { fontSize: 13, fontFamily: fonts.bold, color: colors.textPrimary, width: 36, textAlign: 'right' },
 });
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: ThemeColors) => StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.bg },
   scroll: { flex: 1 },
   container: { padding: spacing.md, paddingBottom: 40 },
@@ -331,7 +394,7 @@ const styles = StyleSheet.create({
   },
   scorePillLeader: { backgroundColor: colors.accent },
   scoreText: { fontSize: 15, fontFamily: fonts.bold, color: colors.textSecondary },
-  scoreTextLeader: { color: '#fff' },
+  scoreTextLeader: { color: colors.onAccent },
   nextGame: {
     borderRadius: radius.lg,
     marginBottom: spacing.md,
@@ -348,12 +411,32 @@ const styles = StyleSheet.create({
   bidOrderRow: { flexDirection: 'row', alignItems: 'flex-start', flexWrap: 'wrap', marginTop: 4 },
   bidOrderLabel: { fontSize: 11, fontFamily: fonts.extraBold, color: colors.textMuted, textTransform: 'uppercase', letterSpacing: 0.8 },
   bidOrderPlayers: { fontSize: 12, fontFamily: fonts.regular, color: colors.textSecondary, flex: 1, flexWrap: 'wrap' },
-  historyToggle: {
+  historyBar: { flexDirection: 'row', gap: spacing.sm, marginBottom: spacing.sm },
+  chartToggle: {
     padding: spacing.md,
     alignItems: 'center',
     backgroundColor: colors.surface,
     borderRadius: radius.md,
     marginBottom: spacing.sm,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  chartToggleText: { fontSize: 14, fontFamily: fonts.semiBold, color: colors.textSecondary },
+  historyToggle: {
+    padding: spacing.md,
+    alignItems: 'center',
+    backgroundColor: colors.surface,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  historyToggleGrow: { flex: 1 },
+  undoBtn: {
+    width: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.surface,
+    borderRadius: radius.md,
     borderWidth: 1,
     borderColor: colors.border,
   },

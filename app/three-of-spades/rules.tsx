@@ -2,10 +2,13 @@ import React from 'react';
 import { View, Text, StyleSheet, ScrollView } from 'react-native';
 import { Stack } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { colors, radius, spacing } from '@/lib/theme';
-import { SUIT_LABEL, SUIT_COLOR, SUITS } from '@/lib/three-of-spades-types';
+import { radius, spacing, type ThemeColors } from '@/lib/theme';
+import { useTheme, useThemedStyles } from '@/lib/use-theme';
+import { SUIT_LABEL, getSuitColor, SUITS } from '@/lib/three-of-spades-types';
 
 export default function TOSRulesScreen() {
+  const { colors } = useTheme();
+  const styles = useThemedStyles(makeStyles);
   return (
     <>
       <Stack.Screen options={{ title: 'Rules — 3 of Spades' }} />
@@ -123,6 +126,7 @@ export default function TOSRulesScreen() {
 }
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
+  const styles = useThemedStyles(makeStyles);
   return (
     <View style={styles.section}>
       <Text style={styles.sectionTitle}>{title}</Text>
@@ -132,10 +136,12 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 }
 
 function RuleText({ children }: { children: React.ReactNode }) {
+  const styles = useThemedStyles(makeStyles);
   return <Text style={styles.ruleText}>{children}</Text>;
 }
 
 function RuleItem({ number, text }: { number: number; text: string }) {
+  const styles = useThemedStyles(makeStyles);
   return (
     <View style={styles.ruleItem}>
       <View style={styles.ruleNumber}>
@@ -146,7 +152,7 @@ function RuleItem({ number, text }: { number: number; text: string }) {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: ThemeColors) => StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.bg },
   container: { padding: spacing.md, paddingBottom: 40 },
   section: { marginBottom: spacing.lg },
@@ -166,7 +172,7 @@ const styles = StyleSheet.create({
     alignItems: 'center', justifyContent: 'center',
     marginTop: 1, flexShrink: 0,
   },
-  ruleNumberText: { fontSize: 12, fontWeight: '800', color: '#fff' },
+  ruleNumberText: { fontSize: 12, fontWeight: '800', color: colors.onAccent },
   ruleItemText: { flex: 1, fontSize: 15, color: colors.textSecondary, lineHeight: 22 },
   table: { backgroundColor: colors.surface, borderRadius: radius.md, overflow: 'hidden', marginTop: spacing.sm },
   tableRow: { flexDirection: 'row', padding: spacing.md, alignItems: 'center' },

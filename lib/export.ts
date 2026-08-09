@@ -43,7 +43,7 @@ export function formatDeclareExport(game: Game): string {
     lines.push('', 'Rounds:');
     game.rounds.forEach((round, i) => {
       const declarerScore = round.scores.find((s) => s.playerId === round.declarerId);
-      const won = declarerScore?.roundScore === 0;
+      const won = round.declarerWon ?? declarerScore?.roundScore === 0;
       const totals = round.scores
         .map((s) => `${nameOf(game.players, s.playerId)} ${s.roundScore}`)
         .join(' · ');
@@ -86,13 +86,14 @@ export function formatTOSExport(session: TOSSession): string {
   if (session.games.length > 0) {
     lines.push('', 'Games:');
     session.games.forEach((g) => {
-      const dealerIndex = getDealerIndex(session.firstDealerIndex, g.gameIndex, session.players.length);
-      const dealer = session.players[dealerIndex];
+      const dealerId = g.dealerId
+        ?? session.players[getDealerIndex(session.firstDealerIndex, g.gameIndex, session.players.length)]?.id;
+      const dealer = nameOf(session.players, dealerId ?? '');
       const bidder = nameOf(session.players, g.bidderId);
       const partners = g.partnerPlayerIds.map((id) => nameOf(session.players, id)).join(', ');
       const won = g.biddingTeamPoints >= g.finalBid;
       lines.push(
-        `Game ${g.gameIndex + 1} · ${SUIT_LABEL[g.trumpSuit]} · Dealer: ${dealer.name}   ` +
+        `Game ${g.gameIndex + 1} · ${SUIT_LABEL[g.trumpSuit]} · Dealer: ${dealer}   ` +
           `${bidder} bid ${g.finalBid}${partners ? ` (partner: ${partners})` : ''} · ` +
           `got ${g.biddingTeamPoints} pts (${won ? 'won' : 'lost'})`
       );

@@ -62,6 +62,25 @@ export function computeTOSScores(
   });
 }
 
+export function recomputeTOSGames(games: TOSGame[], players: TOSPlayer[]): TOSGame[] {
+  const cumulatives: Record<string, number> = {};
+  for (const p of players) cumulatives[p.id] = p.startingScore ?? 0;
+
+  return games.map((g, i) => {
+    const gamePlayers = players.filter(p => g.scores.some(s => s.playerId === p.id));
+    const scores = computeTOSScores(
+      gamePlayers,
+      g.bidderId,
+      g.partnerPlayerIds,
+      g.finalBid,
+      g.biddingTeamPoints,
+      cumulatives,
+    );
+    for (const s of scores) cumulatives[s.playerId] = s.cumulativeScore;
+    return { ...g, gameIndex: i, scores };
+  });
+}
+
 export function getTOSLeaderboard(
   players: TOSPlayer[],
   games: TOSGame[],
