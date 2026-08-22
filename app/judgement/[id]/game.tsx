@@ -11,9 +11,20 @@ import {
   getGameSequence, getTrumpForGame, getForbiddenBid,
 } from '@/lib/judgement-scoring';
 import { getDealerId, getBidOrderIds } from '@/lib/dealer';
-import { TRUMP_LABEL, getTrumpColor, JudgementBid, JudgementHands } from '@/lib/judgement-types';
+import {
+  TRUMP_LABEL, getTrumpColor, JudgementBid, JudgementHands, JudgementGame, JudgementSession,
+} from '@/lib/judgement-types';
 import { Button } from '@/components/Button';
 import { Stepper } from '@/components/Stepper';
+
+function getInitialPlayers(session: JudgementSession | undefined, editingGame: JudgementGame | undefined) {
+  if (editingGame) {
+    return editingGame.bids
+      .map(b => session?.players.find(p => p.id === b.playerId))
+      .filter((p): p is NonNullable<typeof p> => !!p);
+  }
+  return session?.players.filter(p => p.active !== false) ?? [];
+}
 
 export default function GameEntryScreen() {
   const { colors } = useTheme();
@@ -28,13 +39,22 @@ export default function GameEntryScreen() {
     ? session?.games.find(g => g.gameIndex === parseInt(editIndex, 10))
     : undefined;
 
+  // Steppers display 0 by default, so seed state with 0 for every active
+  // player up front — otherwise the decrement button is disabled at the
+  // displayed 0 and there's no way to ever register a bid/hands of 0.
+  const initialPlayers = getInitialPlayers(session, editingGame);
+
   // Editing opens on hands won — the bids are one tap back from there.
   const [phase, setPhase] = useState<'bids' | 'hands'>(editingGame ? 'hands' : 'bids');
   const [bids, setBids] = useState<Record<string, number>>(() =>
-    editingGame ? Object.fromEntries(editingGame.bids.map(b => [b.playerId, b.bid])) : {}
+    editingGame
+      ? Object.fromEntries(editingGame.bids.map(b => [b.playerId, b.bid]))
+      : Object.fromEntries(initialPlayers.map(p => [p.id, 0]))
   );
   const [hands, setHands] = useState<Record<string, number>>(() =>
-    editingGame ? Object.fromEntries(editingGame.handsWon.map(h => [h.playerId, h.hands])) : {}
+    editingGame
+      ? Object.fromEntries(editingGame.handsWon.map(h => [h.playerId, h.hands]))
+      : Object.fromEntries(initialPlayers.map(p => [p.id, 0]))
   );
 
   if (!session) {
